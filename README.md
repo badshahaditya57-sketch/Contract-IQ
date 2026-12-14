@@ -44,20 +44,7 @@ The application combines a FastAPI backend with a responsive, eight-section brow
 
 ## System architecture
 
-```mermaid
-flowchart LR
-    A[PDF / DOCX / TXT] --> B[Document parser]
-    B --> C[Text segmentation]
-    C --> D[Rule-based screening]
-    C --> E[Financial term extraction]
-    D --> F[Severity and evidence]
-    E --> G[Structured API response]
-    F --> G
-    G --> H[Interactive workspace]
-    G --> I[Report generation]
-    J[Two contract drafts] --> K[Text comparison]
-    K --> H
-```
+![ContractIQ system architecture: document parsing, risk screening, financial extraction, reporting and draft comparison](docs/architecture.svg)
 
 ### Technical implementation
 
