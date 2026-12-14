@@ -2,7 +2,50 @@
 const $=s=>document.querySelector(s);
 const $$=s=>[...document.querySelectorAll(s)];
 const node=(tag,cls,value)=>{let x=document.createElement(tag);x.className=cls||'';if(value!==undefined)x.textContent=String(value);return x};
-function nav(page){$$('.page').forEach(x=>x.classList.toggle('visible',x.id===page));$$('.nav').forEach(x=>x.classList.toggle('active',x.dataset.page===page));$('#crumb').textContent=({overview:'Overview',analyze:'Contract Analyzer',compare:'Compare Drafts',guide:'How it Works',risk:'Risk Intelligence',finance:'Financial Obligations',reports:'Reports',settings:'Settings'})[page];document.querySelector('main')?.scrollTo(0,0);window.scrollTo(0,0)}
+const ciSidebar=document.querySelector('#workspaceNav');
+const ciMobileToggle=document.querySelector('#mobileNavToggle');
+const ciMobileClose=document.querySelector('#mobileNavClose');
+const ciBackdrop=document.querySelector('#mobileNavBackdrop');
+const ciMobileView=window.matchMedia('(max-width:1100px)');
+function closeMobileNav(restoreFocus=false){
+  ciSidebar.classList.remove('ci-drawer-open');
+  document.body.classList.remove('ci-nav-open');
+  ciBackdrop.hidden=true;
+  ciMobileToggle.setAttribute('aria-expanded','false');
+  ciMobileToggle.setAttribute('aria-label','Open navigation');
+  ciSidebar.setAttribute('aria-hidden',ciMobileView.matches?'true':'false');
+  ciSidebar.inert=ciMobileView.matches;
+  if(restoreFocus && ciMobileView.matches)ciMobileToggle.focus({preventScroll:true});
+}
+function openMobileNav(){
+  if(!ciMobileView.matches)return;
+  ciBackdrop.hidden=false;
+  ciSidebar.inert=false;
+  ciSidebar.setAttribute('aria-hidden','false');
+  ciSidebar.classList.add('ci-drawer-open');
+  document.body.classList.add('ci-nav-open');
+  ciMobileToggle.setAttribute('aria-expanded','true');
+  ciMobileToggle.setAttribute('aria-label','Close navigation');
+  ciMobileClose.focus({preventScroll:true});
+}
+ciMobileToggle.addEventListener('click',()=>{
+  if(ciSidebar.classList.contains('ci-drawer-open'))closeMobileNav(true);
+  else openMobileNav();
+});
+ciMobileClose.addEventListener('click',()=>closeMobileNav(true));
+ciBackdrop.addEventListener('click',()=>closeMobileNav(true));
+document.addEventListener('keydown',e=>{
+  if(!ciSidebar.classList.contains('ci-drawer-open'))return;
+  if(e.key==='Escape'){e.preventDefault();closeMobileNav(true);return;}
+  if(e.key!=='Tab')return;
+  const items=[...ciSidebar.querySelectorAll('button:not([disabled]),a[href]')];
+  const first=items[0],last=items[items.length-1];
+  if(e.shiftKey&&document.activeElement===first){e.preventDefault();last.focus();}
+  else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first.focus();}
+});
+ciMobileView.addEventListener('change',()=>closeMobileNav(false));
+closeMobileNav(false);
+function nav(page){$$('.page').forEach(x=>x.classList.toggle('visible',x.id===page));$$('.nav').forEach(x=>x.classList.toggle('active',x.dataset.page===page));$('#crumb').textContent=({overview:'Overview',analyze:'Contract Analyzer',compare:'Compare Drafts',guide:'How it Works',risk:'Risk Intelligence',finance:'Financial Obligations',reports:'Reports',settings:'Settings'})[page];document.querySelector('main')?.scrollTo(0,0);window.scrollTo(0,0);closeMobileNav(true)}
 $$('.nav').forEach(x=>x.onclick=()=>nav(x.dataset.page));
 [['#overviewUpload','analyze'],['#tileAnalyze','analyze'],['#tileCompare','compare']].forEach(([s,id])=>$(s).onclick=()=>nav(id));
 ['#overviewSample','#tileSample'].forEach(id=>$(id).onclick=()=>{nav('analyze');demo()});
