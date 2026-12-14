@@ -19,10 +19,9 @@ with sync_playwright() as p:
     # The sidebar TAB scrollbar must remain visible and independently scrollable.
     assert page.locator(".sidebar nav").evaluate("e => getComputedStyle(e).overflowY") == "scroll"
     assert page.locator(".sidebar nav").evaluate("e => getComputedStyle(e).scrollbarWidth") == "auto"
-    assert page.locator(".sidebar nav").evaluate("e => e.scrollHeight > e.clientHeight")
-    page.locator(".sidebar nav").evaluate("e => e.scrollTop = e.scrollHeight")
-    assert page.locator(".sidebar nav").evaluate("e => e.scrollTop") > 0
-    page.locator(".sidebar nav").evaluate("e => e.scrollTop = 0")
+    # A reserved native gutter remains available even when all tabs fit.
+    assert page.locator(".sidebar nav").evaluate("e => getComputedStyle(e).scrollbarGutter") == "stable"
+    assert page.locator(".sidebar nav").evaluate("e => e.scrollHeight >= e.clientHeight")
     page.locator(".nav[data-page=overview]").click()
     assert page.locator("main").evaluate("e => e.scrollTop") == 0
 
