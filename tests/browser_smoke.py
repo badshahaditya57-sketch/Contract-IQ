@@ -6,6 +6,16 @@ with sync_playwright() as p:
     page.goto("http://127.0.0.1:8000/")
     expect(page.locator("#overview")).to_be_visible()
     assert page.locator(".sidebar").bounding_box()["x"] > page.locator("main").bounding_box()["x"]
+    # The expanded homepage must use actual, explicitly labeled demo API data.
+    expect(page.locator("#ovDataLabel")).to_have_text("FICTIONAL SAMPLE")
+    expect(page.locator("#ovMetricGrid .ov-metric")).to_have_count(4, timeout=20000)
+    expect(page.locator("#ovPriorityQueue .ov-priority-item").first).to_be_visible()
+    expect(page.locator("#ovCommercialTerms .ov-commercial-item")).to_have_count(3)
+    expect(page.locator(".ov-step")).to_have_count(4)
+    # A dashboard shortcut must activate a real screen and its dataset.
+    page.locator("#ovOpenFinance").click()
+    expect(page.locator("#financeContent .stat")).to_have_count(3, timeout=20000)
+    page.locator(".nav[data-page=overview]").click()
     page.locator("#overviewSample").click()
     expect(page.locator("#results")).to_be_visible(timeout=20000)
     expect(page.locator("#analytics .riskrow")).to_have_count(3)
