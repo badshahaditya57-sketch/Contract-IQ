@@ -160,9 +160,18 @@ def retrieve(query: str, *, limit: int = 5, act_codes: list[str] | None = None) 
     size = len(passages)
     wanted_codes = set(act_codes or [])
     explicit_section = re.search(r"\b(?:s\.?|sec(?:tion)?\.?)[ \t]*(\d+[a-z]?)\b", query, re.I)
+    # When the question names a section, search *only that section*.
+    # Otherwise keyword overlap can append irrelevant provisions (e.g. S147
+    # to a request for S74). An absent section must return no citations.
+    requested_section = explicit_section.group(1).lower() if explicit_section else None
+    requested_act = "ICA_1872" if re.search(r"\bindian[ \t]+contract[ \t]+act\b", query, re.I) else None
     hits = []
     for i, passage in enumerate(passages):
         if wanted_codes and passage["act_code"] not in wanted_codes:
+            continue
+        if requested_act and passage["act_code"] != requested_act:
+            continue
+        if requested_section and passage["section"].lower() != requested_section:
             continue
         tf = tfs[i]
         length = sum(tf.values())
