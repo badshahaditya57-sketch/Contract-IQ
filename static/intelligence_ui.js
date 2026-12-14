@@ -38,39 +38,94 @@
 
   const formatReference = ref => {
     const row = add("div", undefined, "ci-law-entry");
-    const link = add("a", "Section " + ref.section + " — " + ref.title);
-    link.href = ref.url;
+    const label = (ref.act || "Indian Contract Act, 1872") + " · Section " +
+      ref.section + " — " + (ref.section_title || ref.title || "Source passage");
+    const link = add("a", label);
+    const url = ref.source_url || ref.url || "";
+    try {
+      const parsed = new URL(url);
+      link.href = parsed.protocol === "https:" &&
+        (parsed.hostname === "indiacode.nic.in" || parsed.hostname === "www.indiacode.nic.in")
+        ? parsed.href : "https://www.indiacode.nic.in/";
+    } catch { link.href = "https://www.indiacode.nic.in/"; }
     link.rel = "noopener noreferrer";
     link.target = "_blank";
-    row.append(link, add("p", "Source: " + ref.source + ". Verify full text and applicability.", "subtitle"));
+    row.append(link);
+    if (ref.citation_id) row.append(add("p", "Citation: [" + ref.citation_id + "]", "ci-citation-label"));
+    if (ref.excerpt) row.append(add("p", ref.excerpt.slice(0, 700), "ci-excerpt"));
+    row.append(add("p", "Source: India Code official PDF · Historical version: " +
+      (ref.version || "unknown") + " · Independently verify current text and applicability.", "subtitle"));
     return row;
   };
+
+  fetch("/api/rag/coverage", {cache:"no-store"}).then(async res => {
+    if (!res.ok) throw Error("Index unavailable");
+    const data = await res.json();
+    const names = data.indexed_acts.map(x => x.title).join(", ");
+    el("ciRagCoverage").textContent = "Indexed: " + (names || "No Acts") +
+      " · " + data.indexed_sections + " sections · " + data.passage_count +
+      " passages. Only the displayed Acts are covered; full-text transcriptions need independent verification.";
+  }).catch(() => el("ciRagCoverage").textContent =
+    "The statutory corpus is unavailable. Rule-based screening is unaffected.");
 
   async function searchLegal() {
     const query = el("ciLegalQuery").value.trim();
     const target = el("ciLegalResults");
     target.replaceChildren();
     if (query.length < 3) {
-      target.append(add("p", "Enter a legal topic or clause keyword (at least 3 characters)."));
+      target.append(add("p", "Enter a legal question or clause keyword (at least 3 characters)."));
       return;
     }
     el("ciLegalSearch").disabled = true;
-    target.append(add("p", "Searching official section headings…"));
+    target.append(add("p", "Searching indexed statutory passages…"));
     try {
-      const response = await fetch("/api/legal/retrieve?q=" + encodeURIComponent(query), {cache: "no-store"});
+      const response = await fetch("/api/rag/search?q=" + encodeURIComponent(query), {cache: "no-store"});
       const data = await response.json();
       if (!response.ok) throw Error(data.detail || "Lookup failed");
       target.replaceChildren();
-      if (!data.references.length) target.append(add("p", "No matching sections in the curated index. Do not infer that no law applies."));
-      else data.references.forEach(ref => target.append(formatReference(ref)));
+      if (!data.results.length) target.append(add("p",
+        "No relevant indexed statute passage found. This does not mean no law applies."));
+      else data.results.forEach(ref => target.append(formatReference(ref)));
       target.append(add("p", data.disclaimer, "subtitle"));
     } catch {
-      target.replaceChildren(add("p", "Could not retrieve references. The contract screening results are unaffected."));
+      target.replaceChildren(add("p", "Could not retrieve statutory passages. Contract screening remains available."));
     } finally {
       el("ciLegalSearch").disabled = false;
     }
   }
+
+  async function askLegal() {
+    const query = el("ciLegalQuery").value.trim();
+    const target = el("ciRagAnswer");
+    target.replaceChildren();
+    if (query.length < 8) {
+      target.append(add("p", "Enter a complete question of at least 8 characters."));
+      return;
+    }
+    const button = el("ciRagAsk");
+    button.disabled = true;
+    target.append(add("p", "Preparing a quote-backed summary from indexed law…"));
+    try {
+      const response = await fetch("/api/rag/ask", {
+        method: "POST", headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({question: query, use_llm: false})
+      });
+      const data = await response.json();
+      if (!response.ok) throw Error(data.detail || "Source-backed answer failed");
+      target.replaceChildren(add("h4", data.mode === "abstain" ?
+        "Insufficient indexed evidence" : "Extractive statutory research summary"));
+      target.append(add("p", data.answer, "ci-ai-answer"));
+      if (data.citations?.length) {
+        target.append(add("h4", "Auditable citations"));
+        data.citations.forEach(ref => target.append(formatReference(ref)));
+      }
+      target.append(add("p", "Not legal advice. Confirm current official legislation, commencement, amendments, jurisdiction and judicial interpretation.", "subtitle"));
+    } catch (err) {
+      target.replaceChildren(add("p", err.message || "Research summary unavailable."));
+    } finally { button.disabled = false; }
+  }
   el("ciLegalSearch").addEventListener("click", searchLegal);
+  el("ciRagAsk").addEventListener("click", askLegal);
   el("ciLegalQuery").addEventListener("keydown", event => {
     if (event.key === "Enter") { event.preventDefault(); searchLegal(); }
   });
@@ -118,6 +173,7 @@
     el("ciAiConsent").checked = false;  // Never carry consent between analyses.
     el("ciAiResults").replaceChildren();
     el("ciLegalResults").replaceChildren();
+    el("ciRagAnswer").replaceChildren();
     el("ciLegalQuery").value = finding?.title || "";
     updateAiButton();
   });
