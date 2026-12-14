@@ -29,3 +29,24 @@ def test_report():
     response=client.post("/api/report",files={"file":("contract.txt",b"This agreement shall automatically renew.","text/plain")})
     assert response.status_code==200
     assert response.content.startswith(b"%PDF")
+
+def test_enriched_review():
+    response=client.post("/api/analyze",files={"file":("vendor.txt",b"Vendor agreement. Payment Net 60 days. The agreement automatically renews. Unlimited liability.","text/plain")})
+    assert response.status_code==200
+    data=response.json()
+    assert data["contract_type"]=="Vendor agreement"
+    assert data["obligations"]
+    assert data["document_segments"]
+    assert data["checklist"]
+    assert any(f["title"]=="Uncapped liability" for f in data["findings"])
+def test_comparison_pattern_delta():
+    response=client.post("/api/compare",files={
+      "original":("a.txt",b"Payment in 10 days.","text/plain"),
+      "revised":("b.txt",b"Payment Net 60 days. Unlimited liability.","text/plain")})
+    assert response.status_code==200
+    delta=response.json()["risk_changes"]
+    assert "Uncapped liability" in delta["added"]
+    assert isinstance(delta["revised_indicator"],int)
+def test_advanced_assets():
+    assert client.get("/static/features.js").status_code==200
+    assert b"featureSuite" in client.get("/").content
