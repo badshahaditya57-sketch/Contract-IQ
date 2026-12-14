@@ -35,7 +35,7 @@ The objective is not to replace legal counsel. It is to make the initial review 
 
 ## Product workspace
 
-The application combines a FastAPI backend with a responsive, eight-section browser workspace. Its Espresso & Champagne visual identity uses a cinematic contract-signing homepage and right-hand navigation.
+The application combines a FastAPI backend with a responsive, eight-section browser workspace and opt-in document intelligence modules. Its Espresso & Champagne visual identity uses a cinematic contract-signing homepage and right-hand navigation.
 
 | Workspace | What it does |
 | --- | --- |
@@ -57,6 +57,31 @@ The existing analyzer now includes an evidence-linked document segment viewer wi
 **Scope:** The viewer displays up to 200 text segments and is not a page-accurate PDF renderer. Custom alerts and checklist selections are session-only; JSON and TXT exports are available. Contract portfolio storage, user authentication, verified calendar reminders, and legally validated alternative clause drafting are **not implemented**.
 
 The Overview now displays a clearly labeled fictional-agreement preview until a contract is analyzed in the current session. Its overview panels show rule-category counts, priority findings, extracted terms, and navigation into the actual review tools. These are neither customer metrics nor validated legal-risk probabilities.
+
+## Optional document intelligence
+
+ContractIQ retains the deterministic ten-category screening engine. The optional modules below augment it, but do not replace legal review.
+
+| Capability | Actual implementation | Availability |
+| --- | --- | --- |
+| Scanned PDF OCR | PyMuPDF OCR fallback through Tesseract for image-based English PDF pages (up to six per upload) | Requires the Tesseract runtime and English trained data |
+| Page-linked evidence | Preserves the original 1-based PDF page number for each extracted text segment and matched finding | Available for PDF uploads; no invented DOCX/TXT page citations |
+| Indian statutory references | Transparent lexical retrieval over a curated index of 14 *Indian Contract Act, 1872* section headings; results link to India Code | Available without an AI API key; **not** full legal-text RAG or validated interpretation |
+| Optional LLM explanation | User-selected clause excerpt (maximum 1,500 characters), explicit consent, structured review instructions, and section-heading research pointers | External OpenAI API requires a server-side `OPENAI_API_KEY` |
+| AI safety boundary | `store: false` API setting, secret stays server-side, no full-document submission by default, and no generated legal conclusions | External provider still processes submitted excerpts after explicit consent |
+
+### Using these features
+
+1. Upload a text-based or scanned English PDF in **Contract Analyzer**. OCR runs only for scanned/image pages when Tesseract is available; otherwise a clear error explains the missing dependency.
+2. Inspect findings and original PDF page numbers in **Risk Intelligence** and the document viewer.
+3. Search **Indian legal reference lookup** for relevant section headings. Open the official India Code link and independently confirm the current statutory text, amendments and applicability.
+4. Optionally paste a selected clause into **AI clause explanation**, tick the explicit consent checkbox, and request a plain-language explanation if the server has an API key. Treat all AI output as unverified and consult qualified counsel.
+
+**OCR setup:** On Windows, install Tesseract OCR with English language files and make the executable available on `PATH`; on Debian/Ubuntu, install `tesseract-ocr` and `tesseract-ocr-eng`. An optional `Dockerfile` in this repository installs them reproducibly. The current Render service is a **native Python runtime**; its availability indicator may report OCR unavailable until the service is migrated to an OCR-capable runtime.
+
+**Optional AI configuration:** Set `OPENAI_API_KEY` securely in the server environment—not in the repository, a browser, or chat. `OPENAI_MODEL` optionally selects an available model. Without the key, AI explanations remain disabled, while deterministic review and reference lookup still work. Enabling a paid model may incur API usage charges; a public production deployment also needs authentication, quotas and review of privacy controls.
+
+**Limitations:** This prototype does not contain the complete verified current Indian statutes, case-law retrieval, calibrated legal-risk scores, or a legally validated RAG system. Reference results are *research leads*, not determinations of the applicable law. OCR can misread scans. The optional model can produce unsupported or incorrect interpretations. Use fictional/non-sensitive agreements until privacy and access controls are independently assessed.
 
 ## System architecture
 
@@ -168,6 +193,9 @@ Contract-IQ/
 │   ├── browser_smoke.py        # Browser interaction checks
 │   └── browser_preview.py      # Screenshots and playback checks
 ├── .github/workflows/          # Automated quality checks
+├── legal_context.py              # Official Indian Contract Act section-heading retrieval
+├── ai_assist.py                  # Consent-gated external LLM explanation
+├── Dockerfile                    # Optional OCR-capable runtime
 ├── requirements.txt
 ├── render.yaml
 └── README.md
@@ -199,7 +227,7 @@ A Render Blueprint is included in `render.yaml`, configured for a free Python we
 - Start: `uvicorn app:app --host 0.0.0.0 --port $PORT`
 - Health check: `/api/health`
 
-Public deployment has not yet been confirmed.
+A rule-based version has been deployed at [contractiq-demo.onrender.com](https://contractiq-demo.onrender.com/). Optional intelligence features are enabled only after the relevant dependencies and environment settings are configured.
 
 <img src="docs/assets/divider.svg" alt="Subtle circuit divider before responsible use and limitations." width="1200">
 
@@ -207,7 +235,7 @@ Public deployment has not yet been confirmed.
 
 ContractIQ is an early-stage engineering prototype, not a validated legal AI system or a substitute for professional legal advice.
 
-- Screening is rule-based; no LLM, OCR or jurisdiction-aware legal reasoning is implemented.
+- Core screening remains rule-based. An OCR fallback and **optional** externally hosted LLM-assisted clause explanation are implemented; their runtime prerequisites are not guaranteed on every deployment. The Indian-law lookup is a curated section-heading index, not full legal reasoning.
 - Evidence references text segments, not verified page-level citations.
 - Financial candidates require contextual interpretation.
 - Uploads are limited to 8 MB, PDFs to 120 pages, and analysis text to 200,000 characters.
@@ -220,7 +248,7 @@ ContractIQ is an early-stage engineering prototype, not a validated legal AI sys
 | --- | --- |
 | Current MVP | Transparent screening, evidence, commercial terms, comparison and reports |
 | Next | Clause-level evaluation dataset, precision/recall benchmarking and improved evidence locations |
-| Research | OCR, contextual NLP and source-grounded legal retrieval |
+| Research | Evaluate OCR quality, clause interpretation, and full-text statutory retrieval using verified sources |
 | Pilot readiness | Expert review, stronger privacy controls and structured user feedback |
 
 These are planned improvements, not claims of existing functionality or measured accuracy.

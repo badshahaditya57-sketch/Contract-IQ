@@ -10,7 +10,7 @@ function viewer(){
  const search=el('clauseSearch').value.toLowerCase(),priority=el('clausePriority').value,risks=riskIndex();
  const rows=(review.document_segments||[]).filter(s=>s.text.toLowerCase().includes(search)&&(priority==='All'||risks.get(s.segment)===priority));
  const summary=make('p','subtitle',rows.length+' matching segments · '+(review.segments_truncated?'First 200 segments shown':'All segments shown'));root.append(summary);
- for(const s of rows){const row=make('div','document-segment '+(risks.get(s.segment)||''));row.append(make('small','',String(s.segment).padStart(3,'0')),make('span','',s.text));row.id='ci-segment-'+s.segment;root.append(row)}
+ for(const s of rows){const row=make('div','document-segment '+(risks.get(s.segment)||''));row.append(make('small','',(s.page?'p.'+s.page+' · ':'')+String(s.segment).padStart(3,'0')),make('span','',s.text));row.id='ci-segment-'+s.segment;root.append(row)}
  if(!rows.length)root.append(make('p','subtitle','No matching text segments.'));
 }
 function checklist(){
