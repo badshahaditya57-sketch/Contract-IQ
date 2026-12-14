@@ -26,6 +26,26 @@ RULES=[
 ("Exclusivity","Medium","Operational",r"\bexclusive(?:ly)?\b|\bnon.compete\b","A restriction may limit other commercial relationships.","Review duration, scope and exceptions."),
 ("Confidentiality","Low","Operational",r"confidential information|mutual confidentiality|non.disclosure","Confidentiality obligations appear.","Check exceptions and durations."),
 ("Governing law","Low","Legal",r"governed by the laws|jurisdiction of the courts","The agreement identifies a legal forum.","Confirm suitability with counsel.")]
+CONTRACT_TYPES = [
+    ("Non-disclosure agreement", r"\\b(?:non.disclosure agreement|NDA|confidentiality agreement)\\b"),
+    ("Services agreement", r"\\b(?:services agreement|statement of work|scope of services)\\b"),
+    ("Employment agreement", r"\\b(?:employment agreement|employee shall|employer shall)\\b"),
+    ("Vendor agreement", r"\\b(?:vendor agreement|supplier agreement|purchase order)\\b"),
+    ("Lease agreement", r"\\b(?:lease agreement|landlord|tenant)\\b"),
+]
+def enrichment(text, lines, findings):
+    contract_type = next((name for name,pattern in CONTRACT_TYPES if re.search(pattern,text,re.I)), "Unclassified")
+    obligations = []
+    for i,line in enumerate(lines,1):
+        if re.search(r"\\b(?:renewal|notice|payment|terminate|due|deadline|expire|within|days?)\\b",line,re.I):
+            obligations.append({"segment":i,"text":line[:450],"status":"Review manually; no verified calendar date"})
+        if len(obligations)>=25:break
+    checklist=[{"title":f["title"],"question":f["action"],"severity":f["severity"],"checked":False} for f in findings]
+    if not checklist:checklist=[{"title":"Manual legal review","question":"No rules matched. Check the complete contract with a qualified reviewer.","severity":"Low","checked":False}]
+    return {"contract_type":contract_type,"obligations":obligations,"checklist":checklist,
+            "document_segments":[{"segment":i,"text":line[:1800]} for i,line in enumerate(lines[:200],1)],
+            "segments_truncated":len(lines)>200,
+            "calculation_note":"Amounts, percentages and periods are candidates; no penalty is calculated without confirmed base, rate and duration."}
 def segments(text):
     return [s.strip() for s in re.split(r"(?<=[.!?])\s+|\n+",text) if s.strip()]
 def scan(text,name="Agreement"):
@@ -37,7 +57,7 @@ def scan(text,name="Agreement"):
         if matches:found.append(dict(title=title,severity=severity,category=category,meaning=meaning,action=action,evidence=matches[:3],occurrences=len(matches)))
     found.sort(key=lambda x:{"High":0,"Medium":1,"Low":2}[x["severity"]])
     counts=Counter(f["severity"] for f in found)
-    return {"filename":name,"score":min(100,24*counts["High"]+11*counts["Medium"]+3*counts["Low"]),"counts":dict(High=counts["High"],Medium=counts["Medium"],Low=counts["Low"]),"segments":len(lines),"findings":found,"financials":{"amounts":list(dict.fromkeys(re.findall(r"(?:₹|INR\s*|Rs\.?\s*)([\d,]+(?:\.\d+)?)",text,re.I)))[:12],"percentages":list(dict.fromkeys(re.findall(r"\d+(?:\.\d+)?\s*%",text)))[:12],"periods":list(dict.fromkeys(re.findall(r"(?:Net[ -]?)?\d+\s*days?",text,re.I)))[:12]},"disclaimer":"Rule-based demo only, not legal advice. The score is an unvalidated heuristic, not a legal-risk probability."}
+    return {**enrichment(text,lines,found),"filename":name,"score":min(100,24*counts["High"]+11*counts["Medium"]+3*counts["Low"]),"counts":dict(High=counts["High"],Medium=counts["Medium"],Low=counts["Low"]),"segments":len(lines),"findings":found,"financials":{"amounts":list(dict.fromkeys(re.findall(r"(?:₹|INR\s*|Rs\.?\s*)([\d,]+(?:\.\d+)?)",text,re.I)))[:12],"percentages":list(dict.fromkeys(re.findall(r"\d+(?:\.\d+)?\s*%",text)))[:12],"periods":list(dict.fromkeys(re.findall(r"(?:Net[ -]?)?\d+\s*days?",text,re.I)))[:12]},"disclaimer":"Rule-based demo only, not legal advice. The score is an unvalidated heuristic, not a legal-risk probability."}
 async def parse(file):
     name=file.filename or "document.txt"
     ext=Path(name).suffix.lower()
@@ -76,7 +96,12 @@ async def compare(original:UploadFile=File(...),revised:UploadFile=File(...)):
     changes=[]
     for tag,i,j,k,l in SequenceMatcher(None,left,right,autojunk=False).get_opcodes():
         if tag!="equal":changes.append({"type":tag,"before":" ".join(left[i:j])[:900],"after":" ".join(right[k:l])[:900]})
-    return {"changes":changes[:30],"total_changes":len(changes),"note":"Text comparison only; not a legal materiality assessment."}
+    before=scan(a,"Original draft");after=scan(b,"Revised draft")
+    old={f["title"] for f in before["findings"]};new={f["title"] for f in after["findings"]}
+    return {"changes":changes[:30],"total_changes":len(changes),
+            "risk_changes":{"added":sorted(new-old),"removed":sorted(old-new),
+                            "original_indicator":before["score"],"revised_indicator":after["score"]},
+            "note":"Text comparison and heuristic pattern differences only; not a legal materiality assessment."}
 @app.post("/api/report")
 async def report(file:UploadFile=File(...)):
     name,raw=await parse(file);result=scan(raw,name)
