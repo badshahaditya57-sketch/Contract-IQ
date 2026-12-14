@@ -1,0 +1,11 @@
+FICTIONAL VENDOR SERVICES AGREEMENT - LIVE PITCH DEMONSTRATION
+1. Services: Vendor provides digital services for INR 5,00,000.
+2. Payment: All payments are due Net 60 days after invoice.
+3. Late payment: A penalty of 2% per week applies.
+4. IP: The Vendor assigns all intellectual property rights to the Client.
+5. Indemnity: The Vendor shall indemnify Client against any and all claims, without limitation of liability.
+6. Term: This agreement shall automatically renew for twelve months without notice.
+7. Exit: Client may terminate the agreement at any time without cause.
+8. Confidentiality: Both parties protect confidential information.
+9. Disputes: This agreement shall be governed by the laws of India with jurisdiction of the courts in Patna.
+All terms are fictional and included only for the demonstration.
