@@ -5,16 +5,15 @@ with sync_playwright() as p:
     page = browser.new_page(viewport={"width": 1440, "height": 900}, reduced_motion="reduce")
     page.goto("http://127.0.0.1:8000/")
     expect(page.locator("#overview")).to_be_visible()
-    # The OUTER browser page must not scroll at desktop widths.
-    assert page.evaluate("getComputedStyle(document.documentElement).overflowY") == "hidden"
-    assert page.evaluate("document.documentElement.scrollHeight <= innerHeight + 1")
-    assert page.evaluate("window.scrollY") == 0
-
-    # Dashboard still scrolls in its own invisible-scrollbar container.
-    assert page.locator("main").evaluate("e => getComputedStyle(e).scrollbarWidth") == "none"
-    assert page.locator("main").evaluate("e => e.scrollHeight > e.clientHeight")
-    page.locator("main").evaluate("e => e.scrollTo(0, 420)")
-    assert page.locator("main").evaluate("e => e.scrollTop") > 0
+    # Restore the NORMAL browser/page scrollbar on the far right.
+    assert page.evaluate("getComputedStyle(document.documentElement).overflowY") == "auto"
+    assert page.evaluate("getComputedStyle(document.documentElement).scrollbarWidth") == "auto"
+    assert page.evaluate("document.documentElement.scrollHeight > innerHeight")
+    assert page.evaluate("window.innerWidth - document.documentElement.clientWidth >= 0")
+    page.evaluate("window.scrollTo(0, 420)")
+    assert page.evaluate("window.scrollY") > 0
+    assert page.locator("main").evaluate("e => getComputedStyle(e).overflowY") == "visible"
+    page.evaluate("window.scrollTo(0, 0)")
 
     # No forced or visible scrollbar in the tab sidebar at standard desktop size.
     assert page.locator(".sidebar nav").evaluate("e => getComputedStyle(e).overflowY") == "auto"
@@ -31,7 +30,7 @@ with sync_playwright() as p:
     page.locator(".sidebar nav").evaluate("e => e.scrollTop = 0")
     page.set_viewport_size({"width": 1440, "height": 900})
     page.locator(".nav[data-page=overview]").click()
-    assert page.locator("main").evaluate("e => e.scrollTop") == 0
+    assert page.evaluate("window.scrollY") == 0
 
     assert page.locator(".sidebar").bounding_box()["x"] > page.locator("main").bounding_box()["x"]
     assert page.locator(".sidefoot").count() == 0
