@@ -27,17 +27,17 @@ RULES=[
 ("Confidentiality","Low","Operational",r"confidential information|mutual confidentiality|non.disclosure","Confidentiality obligations appear.","Check exceptions and durations."),
 ("Governing law","Low","Legal",r"governed by the laws|jurisdiction of the courts","The agreement identifies a legal forum.","Confirm suitability with counsel.")]
 CONTRACT_TYPES = [
-    ("Non-disclosure agreement", r"\\b(?:non.disclosure agreement|NDA|confidentiality agreement)\\b"),
-    ("Services agreement", r"\\b(?:services agreement|statement of work|scope of services)\\b"),
-    ("Employment agreement", r"\\b(?:employment agreement|employee shall|employer shall)\\b"),
-    ("Vendor agreement", r"\\b(?:vendor agreement|supplier agreement|purchase order)\\b"),
-    ("Lease agreement", r"\\b(?:lease agreement|landlord|tenant)\\b"),
+    ("Non-disclosure agreement", r"\b(?:non.disclosure agreement|NDA|confidentiality agreement)\b"),
+    ("Services agreement", r"\b(?:services agreement|statement of work|scope of services)\b"),
+    ("Employment agreement", r"\b(?:employment agreement|employee shall|employer shall)\b"),
+    ("Vendor agreement", r"\b(?:vendor agreement|supplier agreement|purchase order)\b"),
+    ("Lease agreement", r"\b(?:lease agreement|landlord|tenant)\b"),
 ]
 def enrichment(text, lines, findings):
     contract_type = next((name for name,pattern in CONTRACT_TYPES if re.search(pattern,text,re.I)), "Unclassified")
     obligations = []
     for i,line in enumerate(lines,1):
-        if re.search(r"\\b(?:renewal|notice|payment|terminate|due|deadline|expire|within|days?)\\b",line,re.I):
+        if re.search(r"\b(?:renewal|notice|payment|terminate|due|deadline|expire|within|days?)\b",line,re.I):
             obligations.append({"segment":i,"text":line[:450],"status":"Review manually; no verified calendar date"})
         if len(obligations)>=25:break
     checklist=[{"title":f["title"],"question":f["action"],"severity":f["severity"],"checked":False} for f in findings]
