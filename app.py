@@ -1,9 +1,11 @@
+import os
 import re
+import shutil
 from collections import Counter
 from difflib import SequenceMatcher
 from io import BytesIO
 from pathlib import Path
-from fastapi import FastAPI, UploadFile, File, HTTPException
+from fastapi import FastAPI, UploadFile, File, HTTPException, Query
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse, StreamingResponse
 from docx import Document
@@ -11,6 +13,8 @@ import fitz
 from reportlab.pdfgen import canvas
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.utils import simpleSplit
+from legal_context import retrieve_sections, source_metadata
+from ai_assist import ExplainRequest, explain_clause, llm_configured
 
 BASE=Path(__file__).parent
 app=FastAPI(title="ContractIQ - Team Tejas",version="1.0.0")
@@ -33,7 +37,7 @@ CONTRACT_TYPES = [
     ("Vendor agreement", r"\b(?:vendor agreement|supplier agreement|purchase order)\b"),
     ("Lease agreement", r"\b(?:lease agreement|landlord|tenant)\b"),
 ]
-def enrichment(text, lines, findings):
+def enrichment(text, lines, findings, pages=None):
     contract_type = next((name for name,pattern in CONTRACT_TYPES if re.search(pattern,text,re.I)), "Unclassified")
     obligations = []
     for i,line in enumerate(lines,1):
@@ -43,51 +47,113 @@ def enrichment(text, lines, findings):
     checklist=[{"title":f["title"],"question":f["action"],"severity":f["severity"],"checked":False} for f in findings]
     if not checklist:checklist=[{"title":"Manual legal review","question":"No rules matched. Check the complete contract with a qualified reviewer.","severity":"Low","checked":False}]
     return {"contract_type":contract_type,"obligations":obligations,"checklist":checklist,
-            "document_segments":[{"segment":i,"text":line[:1800]} for i,line in enumerate(lines[:200],1)],
+            "document_segments":[{"segment":i,"text":line[:1800], **({"page":pages[i]} if pages and i in pages else {})} for i,line in enumerate(lines[:200],1)],
             "segments_truncated":len(lines)>200,
             "calculation_note":"Amounts, percentages and periods are candidates; no penalty is calculated without confirmed base, rate and duration."}
 def segments(text):
     return [s.strip() for s in re.split(r"(?<=[.!?])\s+|\n+",text) if s.strip()]
-def scan(text,name="Agreement"):
-    if not text.strip(): raise HTTPException(422,"No selectable text detected. Scanned PDFs need OCR, which this demo does not provide.")
+def scan(text,name="Agreement", source_pages=None, ocr_pages=None):
+    if not text.strip(): raise HTTPException(422,"No usable text detected. OCR may be unavailable or unable to read the scanned document.")
     if len(text)>200000:raise HTTPException(413,"Contract text exceeds the prototype limit.")
-    lines=segments(text);found=[]
+    if source_pages is not None:
+        indexed=[(number, line) for number, page_text in source_pages for line in segments(page_text)]
+        lines=[line for _,line in indexed]
+        page_map={i:page for i,(page,_) in enumerate(indexed,1) if page is not None}
+    else:
+        lines=segments(text)
+        page_map={}
+    found=[]
     for title,severity,category,pattern,meaning,action in RULES:
-        matches=[{"segment":i,"quote":line[:550]} for i,line in enumerate(lines,1) if re.search(pattern,line,re.I)]
+        matches=[{"segment":i,"quote":line[:550], **({"page":page_map[i]} if i in page_map else {})} for i,line in enumerate(lines,1) if re.search(pattern,line,re.I)]
         if matches:found.append(dict(title=title,severity=severity,category=category,meaning=meaning,action=action,evidence=matches[:3],occurrences=len(matches)))
     found.sort(key=lambda x:{"High":0,"Medium":1,"Low":2}[x["severity"]])
     counts=Counter(f["severity"] for f in found)
-    return {**enrichment(text,lines,found),"filename":name,"score":min(100,24*counts["High"]+11*counts["Medium"]+3*counts["Low"]),"counts":dict(High=counts["High"],Medium=counts["Medium"],Low=counts["Low"]),"segments":len(lines),"findings":found,"financials":{"amounts":list(dict.fromkeys(re.findall(r"(?:₹|INR\s*|Rs\.?\s*)([\d,]+(?:\.\d+)?)",text,re.I)))[:12],"percentages":list(dict.fromkeys(re.findall(r"\d+(?:\.\d+)?\s*%",text)))[:12],"periods":list(dict.fromkeys(re.findall(r"(?:Net[ -]?)?\d+\s*days?",text,re.I)))[:12]},"disclaimer":"Rule-based demo only, not legal advice. The score is an unvalidated heuristic, not a legal-risk probability."}
-async def parse(file):
-    name=file.filename or "document.txt"
+    return {**enrichment(text,lines,found,page_map),"filename":name,"ocr_pages":ocr_pages or [],"page_citations_available":bool(page_map),"score":min(100,24*counts["High"]+11*counts["Medium"]+3*counts["Low"]),"counts":dict(High=counts["High"],Medium=counts["Medium"],Low=counts["Low"]),"segments":len(lines),"findings":found,"financials":{"amounts":list(dict.fromkeys(re.findall(r"(?:₹|INR\s*|Rs\.?\s*)([\d,]+(?:\.\d+)?)",text,re.I)))[:12],"percentages":list(dict.fromkeys(re.findall(r"\d+(?:\.\d+)?\s*%",text)))[:12],"periods":list(dict.fromkeys(re.findall(r"(?:Net[ -]?)?\d+\s*days?",text,re.I)))[:12]},"disclaimer":"Rule-based demo only, not legal advice. The score is an unvalidated heuristic, not a legal-risk probability."}
+MAX_OCR_PAGES=6
+OCR_DPI=125
+
+async def parse_document(file):
+    """Parse contract text with page metadata; OCR only image-based PDF pages.
+
+    Page numbers are 1-based PDF page numbers. DOCX/TXT have no reliable
+    page mapping and never receive invented page citations.
+    """
+    name=Path(file.filename or "document.txt").name
     ext=Path(name).suffix.lower()
-    if ext not in (".pdf",".docx",".txt"):raise HTTPException(415,"Supported formats: PDF, DOCX, TXT.")
+    if ext not in (".pdf",".docx",".txt"):
+        raise HTTPException(415,"Supported formats: PDF, DOCX, TXT.")
     raw=await file.read(8*1024*1024+1)
-    if len(raw)>8*1024*1024:raise HTTPException(413,"Maximum upload: 8 MB.")
-    if not raw:raise HTTPException(422,"File is empty.")
+    if len(raw)>8*1024*1024:
+        raise HTTPException(413,"Maximum upload: 8 MB.")
+    if not raw:
+        raise HTTPException(422,"File is empty.")
+    page_texts=[]
+    ocr_pages=[]
     try:
         if ext==".pdf":
             with fitz.open(stream=raw,filetype="pdf") as doc:
-                if len(doc)>120:raise HTTPException(413,"Maximum PDF length: 120 pages.")
-                content="\n".join(page.get_text() for page in doc)
+                if doc.needs_pass:
+                    raise HTTPException(422,"Encrypted PDFs need to be unlocked before upload.")
+                if len(doc)>120:
+                    raise HTTPException(413,"Maximum PDF length: 120 pages.")
+                for i,page in enumerate(doc):
+                    content=page.get_text("text")
+                    if len(content.strip())<25 and bool(page.get_images(full=True)):
+                        if len(ocr_pages)>=MAX_OCR_PAGES:
+                            raise HTTPException(413, f"OCR is limited to {MAX_OCR_PAGES} scanned pages per upload.")
+                        if page.rect.width*page.rect.height > 2500*2500:
+                            raise HTTPException(413, "Scanned page dimensions are too large for this demo.")
+                        try:
+                            textpage=page.get_textpage_ocr(language="eng",dpi=OCR_DPI,full=True)
+                            content=page.get_text("text",textpage=textpage)
+                            ocr_pages.append(i+1)
+                        except Exception as exc:
+                            raise HTTPException(503,"Scanned PDF OCR could not run. Install Tesseract and its English language data, or upload a selectable-text PDF.") from exc
+                    page_texts.append((i+1,content))
         elif ext==".docx":
             doc=Document(BytesIO(raw))
             content="\n".join([p.text for p in doc.paragraphs]+[cell.text for table in doc.tables for row in table.rows for cell in row.cells])
-        else:content=raw.decode("utf-8-sig")
-    except HTTPException:raise
-    except Exception as exc:raise HTTPException(422,"Could not read document.") from exc
-    if not content.strip():raise HTTPException(422,"No selectable text found; scanned-image OCR is not supported.")
-    return name,content
+            page_texts=[(None,content)]
+        else:
+            page_texts=[(None,raw.decode("utf-8-sig"))]
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(422,"Could not read document.") from exc
+    text="\n".join(p for _,p in page_texts)
+    if not text.strip():
+        raise HTTPException(422,"No readable text detected. Try a clearer scan or a selectable-text document.")
+    if len(text)>200000:
+        raise HTTPException(413,"Contract text exceeds the prototype limit.")
+    return name,text,page_texts,ocr_pages
+
+async def parse(file):
+    name,text,_,_=await parse_document(file)
+    return name,text
 @app.get("/")
 def index():return FileResponse(BASE/"static"/"index.html")
 @app.get("/api/health")
-def health():return {"status":"ok","mode":"rule-based-prototype","persistent_storage":False}
+def health():return {"status":"ok","mode":"hybrid-prototype","persistent_storage":False,"ocr_runtime_available":bool(shutil.which("tesseract")),"llm_configured":llm_configured()}
+@app.get("/api/capabilities")
+def capabilities():
+    return {"ocr_runtime_available":bool(shutil.which("tesseract")),"ocr_page_limit":MAX_OCR_PAGES,
+            "llm_configured":llm_configured(),"llm_requires_explicit_consent":True,
+            "legal_retrieval":"curated-official-section-headings","persistent_storage":False}
+@app.get("/api/legal/sources")
+def legal_sources():return source_metadata()
+@app.get("/api/legal/retrieve")
+def legal_retrieve(q:str=Query(min_length=3,max_length=1200)):
+    return {"query":q,"references":retrieve_sections(q),"source":source_metadata(),
+            "disclaimer":"These are research pointers to official section headings, not statutory excerpts or a legal conclusion."}
+@app.post("/api/ai/explain")
+async def ai_explain(request:ExplainRequest):
+    return await explain_clause(request)
 @app.get("/api/sample")
 def sample():return scan((BASE/"samples"/"demo_contract.txt").read_text(),"Fictional Vendor Agreement")
 @app.post("/api/analyze")
 async def analyze(file:UploadFile=File(...)):
-    name,content=await parse(file)
-    return scan(content,Path(name).name)
+    name,content,pages,ocr_pages=await parse_document(file)
+    return scan(content,Path(name).name,source_pages=pages,ocr_pages=ocr_pages)
 @app.post("/api/compare")
 async def compare(original:UploadFile=File(...),revised:UploadFile=File(...)):
     _,a=await parse(original);_,b=await parse(revised)
@@ -104,7 +170,7 @@ async def compare(original:UploadFile=File(...),revised:UploadFile=File(...)):
             "note":"Text comparison and heuristic pattern differences only; not a legal materiality assessment."}
 @app.post("/api/report")
 async def report(file:UploadFile=File(...)):
-    name,raw=await parse(file);result=scan(raw,name)
+    name,raw,pages,ocr_pages=await parse_document(file);result=scan(raw,name,source_pages=pages,ocr_pages=ocr_pages)
     output=BytesIO();pdf=canvas.Canvas(output,pagesize=A4);w,h=A4;y=h-50
     def write(value,size=10):
         nonlocal y
@@ -117,7 +183,7 @@ async def report(file:UploadFile=File(...)):
     write(name);write("Heuristic indicator: "+str(result["score"])+"/100",13);write(result["disclaimer"])
     for f in result["findings"]:
         y-=10;write("["+f["severity"]+"] "+f["title"],12);write(f["meaning"]);write("Review: "+f["action"])
-        for evidence in f["evidence"][:1]:write("Evidence: "+evidence["quote"],9)
+        for evidence in f["evidence"][:1]:write("Evidence"+(" (PDF page "+str(evidence["page"])+")" if "page" in evidence else "")+": "+evidence["quote"],9)
     pdf.save();output.seek(0)
     return StreamingResponse(output,media_type="application/pdf",headers={"Content-Disposition":"attachment; filename=contractiq-report.pdf","Cache-Control":"no-store"})
 @app.middleware("http")
