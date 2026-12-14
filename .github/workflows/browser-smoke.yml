@@ -14,3 +14,9 @@ jobs:
           uvicorn app:app --host 127.0.0.1 --port 8000 > /tmp/contractiq.log 2>&1 &
           for i in {1..30}; do curl -fsS http://127.0.0.1:8000/ && break; sleep 1; done
           python tests/browser_smoke.py
+          python tests/browser_preview.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ContractIQ-browser-preview
+          path: browser-preview/
