@@ -174,7 +174,8 @@
     el("ciAiResults").replaceChildren();
     el("ciLegalResults").replaceChildren();
     el("ciRagAnswer").replaceChildren();
-    el("ciLegalQuery").value = finding?.title || "";
+    // Do not prefill the research field: users should enter a clean question.
+    el("ciLegalQuery").value = "";
     updateAiButton();
   });
 })();
