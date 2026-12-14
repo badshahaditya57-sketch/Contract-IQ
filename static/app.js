@@ -2,7 +2,7 @@
 const $=s=>document.querySelector(s);
 const $$=s=>[...document.querySelectorAll(s)];
 const node=(tag,cls,value)=>{let x=document.createElement(tag);x.className=cls||'';if(value!==undefined)x.textContent=String(value);return x};
-function nav(page){$$('.page').forEach(x=>x.classList.toggle('visible',x.id===page));$$('.nav').forEach(x=>x.classList.toggle('active',x.dataset.page===page));$('#crumb').textContent=({overview:'Overview',analyze:'Contract Analyzer',compare:'Compare Drafts',guide:'How it Works',risk:'Risk Intelligence',finance:'Financial Obligations',reports:'Reports',settings:'Settings'})[page];window.scrollTo(0,0)}
+function nav(page){$$('.page').forEach(x=>x.classList.toggle('visible',x.id===page));$$('.nav').forEach(x=>x.classList.toggle('active',x.dataset.page===page));$('#crumb').textContent=({overview:'Overview',analyze:'Contract Analyzer',compare:'Compare Drafts',guide:'How it Works',risk:'Risk Intelligence',finance:'Financial Obligations',reports:'Reports',settings:'Settings'})[page];document.querySelector('main')?.scrollTo(0,0);window.scrollTo(0,0)}
 $$('.nav').forEach(x=>x.onclick=()=>nav(x.dataset.page));
 [['#overviewUpload','analyze'],['#tileAnalyze','analyze'],['#tileCompare','compare']].forEach(([s,id])=>$(s).onclick=()=>nav(id));
 ['#overviewSample','#tileSample'].forEach(id=>$(id).onclick=()=>{nav('analyze');demo()});
