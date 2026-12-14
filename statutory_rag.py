@@ -173,6 +173,14 @@ def retrieve(query: str, *, limit: int = 5, act_codes: list[str] | None = None) 
                 continue
             idf = math.log(1 + (size - df[token] + 0.5) / (df[token] + 0.5))
             score += idf * (count * 2.2 / (count + 1.2 * (0.25 + 0.75 * length / max(1, avg_len))))
+        matched = sum(bool(tf.get(term, 0)) for term in query_set)
+        has_strong_topic = any(term in RISK_TOPIC_HINTS for term in query_set)
+        is_requested_section = bool(
+            explicit_section and passage["section"].lower() == explicit_section.group(1).lower()
+        )
+        # Abstain on weak, generic one-word overlap; do not fabricate legal coverage.
+        if matched < 2 and not has_strong_topic and not is_requested_section:
+            continue
         title_tokens = set(tokens(passage["title"]))
         score += 1.5 * len(query_set & title_tokens)
         if explicit_section and passage["section"].lower() == explicit_section.group(1).lower():
