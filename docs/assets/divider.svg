@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="40" viewBox="0 0 1200 40" role="img" aria-labelledby="title desc">
+<title id="title">ContractIQ circuit divider</title><desc id="desc">A fine champagne circuit trace with a slow moving pulse.</desc>
+<style>.pulse{animation:move 9s ease-in-out infinite}@keyframes move{0%{transform:translateX(-490px);opacity:.2}20%,80%{opacity:1}100%{transform:translateX(490px);opacity:.2}}@media(prefers-reduced-motion:reduce){.pulse{animation:none;opacity:.7;transform:none}}</style>
+<path d="M18 20H390L410 10H790L810 20H1182" fill="none" stroke="#786958" stroke-width="1.5" opacity=".65"/>
+<circle cx="18" cy="20" r="3" fill="#E8D9B5"/><circle cx="1182" cy="20" r="3" fill="#E8D9B5"/>
+<g class="pulse"><circle cx="600" cy="10" r="6" fill="#E8D9B5" stroke="#786958" stroke-width="2"/><circle cx="600" cy="10" r="11" fill="none" stroke="#E8D9B5" opacity=".5"/></g>
+</svg>
