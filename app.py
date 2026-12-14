@@ -6,6 +6,7 @@ from difflib import SequenceMatcher
 from io import BytesIO
 from pathlib import Path
 from fastapi import FastAPI, UploadFile, File, HTTPException, Query
+from pydantic import BaseModel, Field
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse, StreamingResponse
 from docx import Document
@@ -14,7 +15,8 @@ from reportlab.pdfgen import canvas
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.utils import simpleSplit
 from legal_context import retrieve_sections, source_metadata
-from ai_assist import ExplainRequest, explain_clause, llm_configured
+from ai_assist import ExplainRequest, explain_clause, llm_configured, answer_from_rag
+from statutory_rag import retrieve as rag_retrieve, coverage as rag_coverage, extractive_answer
 
 BASE=Path(__file__).parent
 app=FastAPI(title="ContractIQ - Team Tejas",version="1.0.0")
@@ -137,6 +139,7 @@ def health():return {"status":"ok","mode":"hybrid-prototype","persistent_storage
 @app.get("/api/capabilities")
 def capabilities():
     return {"ocr_runtime_available":bool(shutil.which("tesseract")),"ocr_page_limit":MAX_OCR_PAGES,
+            "full_text_rag_available":rag_coverage()["passage_count"]>0,"indexed_law_count":rag_coverage()["act_count"],
             "llm_configured":llm_configured(),"llm_requires_explicit_consent":True,
             "legal_retrieval":"curated-official-section-headings","persistent_storage":False}
 @app.get("/api/legal/sources")
@@ -148,6 +151,41 @@ def legal_retrieve(q:str=Query(min_length=3,max_length=1200)):
 @app.post("/api/ai/explain")
 async def ai_explain(request:ExplainRequest):
     return await explain_clause(request)
+class RagAskRequest(BaseModel):
+    question: str = Field(min_length=8, max_length=900)
+    contract_excerpt: str = Field(default="", max_length=1500)
+    use_llm: bool = False
+    consent: bool = False
+    act_codes: list[str] = Field(default_factory=list, max_length=5)
+
+@app.get("/api/rag/coverage")
+def rag_corpus_coverage():
+    return rag_coverage()
+
+@app.get("/api/rag/search")
+def rag_search(q: str = Query(min_length=3,max_length=1200),
+               limit: int = Query(default=5, ge=1, le=8),
+               act_code: str | None = Query(default=None,max_length=35)):
+    passages = rag_retrieve(q, limit=limit, act_codes=[act_code] if act_code else None)
+    return {
+        "query": q, "results": passages, "count": len(passages),
+        "coverage": rag_coverage(),
+        "disclaimer": "Matches come from versioned statutory transcriptions. They do not establish current legal applicability."
+    }
+
+@app.post("/api/rag/ask")
+async def rag_ask(request: RagAskRequest):
+    query = request.question + ((" " + request.contract_excerpt) if request.contract_excerpt else "")
+    passages = rag_retrieve(query[:1200], limit=4, act_codes=request.act_codes or None)
+    if not request.use_llm:
+        return {**extractive_answer(request.question, passages), "coverage": rag_coverage()}
+    if not request.consent:
+        raise HTTPException(400,"Explicit consent is required before sending a question or excerpt to an external AI provider.")
+    if not passages:
+        return {**extractive_answer(request.question, []), "coverage": rag_coverage()}
+    answer = await answer_from_rag(request.question, request.contract_excerpt, passages)
+    return {**answer, "coverage": rag_coverage()}
+
 @app.get("/api/sample")
 def sample():return scan((BASE/"samples"/"demo_contract.txt").read_text(),"Fictional Vendor Agreement")
 @app.post("/api/analyze")
