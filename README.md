@@ -50,6 +50,12 @@ The application combines a FastAPI backend with a responsive, eight-section brow
 
 <img src="docs/assets/pipeline.svg" alt="Animated conveyor showing a document passing through Upload, Parse, Screen, Extract and Report, overseen by a friendly robot." width="1200">
 
+### Advanced review tools
+
+The existing analyzer now includes an evidence-linked document segment viewer with priority highlights and keyword search, a pre-signature checklist, an obligation/notice-term review list, session-only custom keyword alerts, and an illustrative financial scenario calculator. Draft comparison also displays changes in matched rule categories. These tools do not establish legal meaning, exact deadline dates or calibrated financial exposure.
+
+**Scope:** The viewer displays up to 200 text segments and is not a page-accurate PDF renderer. Custom alerts and checklist selections are session-only; JSON and TXT exports are available. Contract portfolio storage, user authentication, verified calendar reminders, and legally validated alternative clause drafting are **not implemented**.
+
 ## System architecture
 
 ![ContractIQ system architecture: document parsing, risk screening, financial extraction, reporting and draft comparison](docs/architecture.svg)
