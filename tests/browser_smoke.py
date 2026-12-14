@@ -16,12 +16,20 @@ with sync_playwright() as p:
     page.locator("main").evaluate("e => e.scrollTo(0, 420)")
     assert page.locator("main").evaluate("e => e.scrollTop") > 0
 
-    # The sidebar TAB scrollbar must remain visible and independently scrollable.
-    assert page.locator(".sidebar nav").evaluate("e => getComputedStyle(e).overflowY") == "scroll"
-    assert page.locator(".sidebar nav").evaluate("e => getComputedStyle(e).scrollbarWidth") == "auto"
-    # A reserved native gutter remains available even when all tabs fit.
-    assert page.locator(".sidebar nav").evaluate("e => getComputedStyle(e).scrollbarGutter") == "stable"
-    assert page.locator(".sidebar nav").evaluate("e => e.scrollHeight >= e.clientHeight")
+    # No forced or visible scrollbar in the tab sidebar at standard desktop size.
+    assert page.locator(".sidebar nav").evaluate("e => getComputedStyle(e).overflowY") == "auto"
+    assert page.locator(".sidebar nav").evaluate("e => getComputedStyle(e).scrollbarWidth") == "none"
+    assert page.locator(".sidebar nav").evaluate("e => getComputedStyle(e).scrollbarGutter") == "auto"
+    assert page.locator(".sidebar nav").evaluate("e => e.scrollHeight <= e.clientHeight + 1")
+    assert page.locator(".sidebar .nav").last.bounding_box()["y"] + page.locator(".sidebar .nav").last.bounding_box()["height"] <= 900
+
+    # Short screens still allow the tab list to scroll without a visible track.
+    page.set_viewport_size({"width": 1280, "height": 560})
+    assert page.locator(".sidebar nav").evaluate("e => e.scrollHeight > e.clientHeight")
+    page.locator(".sidebar nav").evaluate("e => e.scrollTop = e.scrollHeight")
+    assert page.locator(".sidebar nav").evaluate("e => e.scrollTop > 0")
+    page.locator(".sidebar nav").evaluate("e => e.scrollTop = 0")
+    page.set_viewport_size({"width": 1440, "height": 900})
     page.locator(".nav[data-page=overview]").click()
     assert page.locator("main").evaluate("e => e.scrollTop") == 0
 
