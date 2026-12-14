@@ -39,7 +39,7 @@ The application combines a FastAPI backend with a responsive, eight-section brow
 
 | Workspace | What it does |
 | --- | --- |
-| Overview | Video-led introduction and latest analysis metrics |
+| Overview | Cinematic introduction, API-grounded fictional contract preview, severity breakdown, commercial terms and guided review workflow |
 | Contract Analyzer | Upload PDF, DOCX or TXT files and inspect detected patterns |
 | Risk Intelligence | Expand findings to inspect evidence and suggested review points |
 | Financial Obligations | Surface monetary amounts, percentages and time periods |
@@ -55,6 +55,8 @@ The application combines a FastAPI backend with a responsive, eight-section brow
 The existing analyzer now includes an evidence-linked document segment viewer with priority highlights and keyword search, a pre-signature checklist, an obligation/notice-term review list, session-only custom keyword alerts, and an illustrative financial scenario calculator. Draft comparison also displays changes in matched rule categories. These tools do not establish legal meaning, exact deadline dates or calibrated financial exposure.
 
 **Scope:** The viewer displays up to 200 text segments and is not a page-accurate PDF renderer. Custom alerts and checklist selections are session-only; JSON and TXT exports are available. Contract portfolio storage, user authentication, verified calendar reminders, and legally validated alternative clause drafting are **not implemented**.
+
+The Overview now displays a clearly labeled fictional-agreement preview until a contract is analyzed in the current session. Its overview panels show rule-category counts, priority findings, extracted terms, and navigation into the actual review tools. These are neither customer metrics nor validated legal-risk probabilities.
 
 ## System architecture
 
