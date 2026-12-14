@@ -93,14 +93,22 @@
     updateCommercial(data);
   }
 
+  function navigate(target) {
+    // Trigger the existing navigation button so the video controller also
+    // pauses/resumes the cinematic banner when switching sections.
+    const button = document.querySelector('.nav[data-page="' + target + '"]');
+    if (button) button.click();
+    else nav(target);
+  }
+
   async function openSection(target, focusChecklist = false) {
-    if (target === "analyze" && !focusChecklist) { nav("analyze"); return; }
-    if (target === "compare") { nav("compare"); return; }
+    if (target === "analyze" && !focusChecklist) { navigate("analyze"); return; }
+    if (target === "compare") { navigate("compare"); return; }
     if (!activeReview) {
       await demo(); // Reuse the existing sample workflow; no separate or invented results.
       if (!activeReview) return;
     }
-    nav(target);
+    navigate(target);
     if (focusChecklist) {
       const checklist = byId("reviewChecklist");
       if (checklist) checklist.scrollIntoView({behavior: "smooth", block: "start"});
