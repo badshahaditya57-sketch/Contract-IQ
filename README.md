@@ -66,22 +66,28 @@ ContractIQ retains the deterministic ten-category screening engine. The optional
 | --- | --- | --- |
 | Scanned PDF OCR | PyMuPDF OCR fallback through Tesseract for image-based English PDF pages (up to six per upload) | Requires the Tesseract runtime and English trained data |
 | Page-linked evidence | Preserves the original 1-based PDF page number for each extracted text segment and matched finding | Available for PDF uploads; no invented DOCX/TXT page citations |
-| Indian statutory references | Transparent lexical retrieval over a curated index of 14 *Indian Contract Act, 1872* section headings; results link to India Code | Available without an AI API key; **not** full legal-text RAG or validated interpretation |
-| Optional LLM explanation | User-selected clause excerpt (maximum 1,500 characters), explicit consent, structured review instructions, and section-heading research pointers | External OpenAI API requires a server-side `OPENAI_API_KEY` |
+| Indian statutory RAG | Full-text BM25 retrieval, section-level evidence and extractive quote-backed answers from a versioned *Indian Contract Act, 1872* corpus | Available without an API key; **one Act currently indexed, not all Indian law** |
+| Optional LLM explanation | User-selected clause excerpt (maximum 1,500 characters), explicit consent and retrieved full statutory passages; unsupported citation IDs rejected | External OpenAI API requires a server-side `OPENAI_API_KEY` |
 | AI safety boundary | `store: false` API setting, secret stays server-side, no full-document submission by default, and no generated legal conclusions | External provider still processes submitted excerpts after explicit consent |
 
 ### Using these features
 
 1. Upload a text-based or scanned English PDF in **Contract Analyzer**. OCR runs only for scanned/image pages when Tesseract is available; otherwise a clear error explains the missing dependency.
 2. Inspect findings and original PDF page numbers in **Risk Intelligence** and the document viewer.
-3. Search **Indian legal reference lookup** for relevant section headings. Open the official India Code link and independently confirm the current statutory text, amendments and applicability.
+3. Use **Indian Law RAG** to search full-text statutory excerpts and create a quote-backed research summary. The bundled corpus currently covers the Indian Contract Act only, in an independently unverified 2026-06-25 transcription. Open the official India Code PDF and confirm current statutory text, amendments and applicability.
 4. Optionally paste a selected clause into **AI clause explanation**, tick the explicit consent checkbox, and request a plain-language explanation if the server has an API key. Treat all AI output as unverified and consult qualified counsel.
 
 **OCR setup:** On Windows, install Tesseract OCR with English language files and make the executable available on `PATH`; on Debian/Ubuntu, install `tesseract-ocr` and `tesseract-ocr-eng`. An optional `Dockerfile` in this repository installs them reproducibly. The current Render service is a **native Python runtime**; its availability indicator may report OCR unavailable until the service is migrated to an OCR-capable runtime.
 
 **Optional AI configuration:** Set `OPENAI_API_KEY` securely in the server environment—not in the repository, a browser, or chat. `OPENAI_MODEL` optionally selects an available model. Without the key, AI explanations remain disabled, while deterministic review and reference lookup still work. Enabling a paid model may incur API usage charges; a public production deployment also needs authentication, quotas and review of privacy controls.
 
-**Limitations:** This prototype does not contain the complete verified current Indian statutes, case-law retrieval, calibrated legal-risk scores, or a legally validated RAG system. Reference results are *research leads*, not determinations of the applicable law. OCR can misread scans. The optional model can produce unsupported or incorrect interpretations. Use fictional/non-sensitive agreements until privacy and access controls are independently assessed.
+**Limitations:** The RAG engine is implemented but contains **only the explicitly indexed Acts**; it is not a complete or independently authenticated current-law corpus. It has no Indian case-law retrieval, calibrated legal-risk score or legally validated interpretation. Reference results are *research leads*, not determinations of the applicable law. OCR can misread scans. The optional model can produce unsupported or incorrect interpretations. Use fictional/non-sensitive agreements until privacy and access controls are independently assessed.
+
+### Full-text Indian Law RAG (implemented; scoped)
+
+ContractIQ includes indexed statutory passages, deterministic BM25 ranking, page-independent stable source citation IDs, extractive answers with abstention, and optional source-restricted LLM synthesis after consent. The bundled transcription currently contains **266 numbered source sections of the Indian Contract Act, 1872**, some repealed; only non-repealed section passages are eligible for retrieval. **Coverage of other Indian Acts and case law is not claimed.** See [corpus provenance, API reference and expansion procedure](docs/LEGAL_RAG.md).
+
+Try `GET /api/rag/coverage`, `GET /api/rag/search?q=section%2074%20penalties`, or `POST /api/rag/ask` using a JSON `question` (no API key required for extractive answers). All legal references should be checked against the [official India Code PDF](https://www.indiacode.nic.in/bitstream/123456789/2187/2/A187209.pdf).
 
 ## System architecture
 
@@ -95,6 +101,7 @@ ContractIQ retains the deterministic ten-category screening engine. The optional
 | PDF extraction | PyMuPDF |
 | DOCX extraction | python-docx |
 | Screening | Regular expressions and deterministic text segmentation |
+| Indian legal research | Versioned local statute JSON; BM25 full-text passage retrieval and extractive cited answers |
 | Draft comparison | Python difflib |
 | Report generation | ReportLab |
 | Frontend | HTML, CSS, vanilla JavaScript |
@@ -196,6 +203,9 @@ Contract-IQ/
 ├── legal_context.py              # Official Indian Contract Act section-heading retrieval
 ├── ai_assist.py                  # Consent-gated external LLM explanation
 ├── Dockerfile                    # Optional OCR-capable runtime
+├── statutory_rag.py             # Full-text source-backed BM25 and extractive answers
+├── data/laws/indian_contract_act_1872.json # Versioned Indian Contract Act corpus
+├── scripts/                     # Corpus validation and offline PDF drafting
 ├── requirements.txt
 ├── render.yaml
 └── README.md
@@ -248,7 +258,7 @@ ContractIQ is an early-stage engineering prototype, not a validated legal AI sys
 | --- | --- |
 | Current MVP | Transparent screening, evidence, commercial terms, comparison and reports |
 | Next | Clause-level evaluation dataset, precision/recall benchmarking and improved evidence locations |
-| Research | Evaluate OCR quality, clause interpretation, and full-text statutory retrieval using verified sources |
+| Research | Independently verify statutory transcription, expand audited Acts, benchmark retrieval/grounding and validate OCR/LLM outputs |
 | Pilot readiness | Expert review, stronger privacy controls and structured user feedback |
 
 These are planned improvements, not claims of existing functionality or measured accuracy.
