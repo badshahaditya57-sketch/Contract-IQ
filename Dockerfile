@@ -8,7 +8,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PIP_NO_CACHE_DIR=1
 
 RUN apt-get update \
- && apt-get install --no-install-recommends -y tesseract-ocr tesseract-ocr-eng \
+ && apt-get install --no-install-recommends -y tesseract-ocr tesseract-ocr-eng tesseract-ocr-hin tesseract-ocr-osd \
  && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
