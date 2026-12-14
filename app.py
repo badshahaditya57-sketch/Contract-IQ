@@ -1,3 +1,5 @@
+import asyncio
+import time
 import os
 import re
 import shutil
@@ -9,6 +11,7 @@ from fastapi import FastAPI, UploadFile, File, Form, HTTPException, Query
 from pydantic import BaseModel, Field
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse, StreamingResponse
+from fastapi.concurrency import run_in_threadpool
 from docx import Document
 import fitz
 from reportlab.pdfgen import canvas
@@ -81,6 +84,8 @@ def scan(text,name="Agreement", source_pages=None, ocr_pages=None, ocr_details=N
             },
             "page_citations_available":bool(page_map),"score":min(100,24*counts["High"]+11*counts["Medium"]+3*counts["Low"]),"counts":dict(High=counts["High"],Medium=counts["Medium"],Low=counts["Low"]),"segments":len(lines),"findings":found,"financials":{"amounts":list(dict.fromkeys(re.findall(r"(?:₹|INR\s*|Rs\.?\s*)([\d,]+(?:\.\d+)?)",text,re.I)))[:12],"percentages":list(dict.fromkeys(re.findall(r"\d+(?:\.\d+)?\s*%",text)))[:12],"periods":list(dict.fromkeys(re.findall(r"(?:Net[ -]?)?\d+\s*days?",text,re.I)))[:12]},"disclaimer":"Rule-based demo only, not legal advice. The score is an unvalidated heuristic, not a legal-risk probability."}
 MAX_OCR_PAGES = OCR_MAX_PAGES
+OCR_MAX_REQUEST_SECONDS = 95
+OCR_GATE = asyncio.Semaphore(1)
 
 async def parse_document(file, ocr_language: str = "auto"):
     """Safely parse text/image/PDF inputs with per-page metadata and OCR diagnostics."""
@@ -95,22 +100,35 @@ async def parse_document(file, ocr_language: str = "auto"):
         raise HTTPException(413, "Maximum upload size: 8 MB.")
     if not raw:
         raise HTTPException(422, "File is empty.")
+    request_started = time.monotonic()
     page_texts = []
     ocr_pages = []
     ocr_details = []
     source_type = "pdf" if ext == ".pdf" else "image" if ext in (".png", ".jpg", ".jpeg", ".webp") else "text"
 
-    def ocr_one(image, page_number):
+    async def ocr_one(image, page_number):
         if len(ocr_pages) >= MAX_OCR_PAGES:
             raise HTTPException(413, f"Maximum OCR pages per upload: {MAX_OCR_PAGES}.")
+        if time.monotonic() - request_started >= OCR_MAX_REQUEST_SECONDS:
+            raise HTTPException(408, "OCR time budget exceeded. Try fewer pages or a clearer image.")
         try:
-            result = ocr_image(image, language=ocr_language, page_number=page_number)
-        except ValueError as exc:
-            raise HTTPException(413, str(exc)) from exc
-        except RuntimeError as exc:
-            if "not installed" in str(exc) or "unavailable" in str(exc):
-                raise HTTPException(503, str(exc)) from exc
-            raise HTTPException(422, str(exc)) from exc
+            await asyncio.wait_for(OCR_GATE.acquire(), timeout=7)
+        except TimeoutError as exc:
+            raise HTTPException(429, "OCR engine is busy. Try again shortly.") from exc
+        try:
+            # Tesseract runs off the main FastAPI event loop. Only one OCR page
+            # is active per instance to protect Render Free memory and CPU.
+            try:
+                result = await run_in_threadpool(
+                    ocr_image, image, language=ocr_language, page_number=page_number)
+            except ValueError as exc:
+                raise HTTPException(413, str(exc)) from exc
+            except RuntimeError as exc:
+                if "not installed" in str(exc) or "unavailable" in str(exc):
+                    raise HTTPException(503, str(exc)) from exc
+                raise HTTPException(422, str(exc)) from exc
+        finally:
+            OCR_GATE.release()
         ocr_pages.append(page_number)
         ocr_details.append(public_metadata(result))
         return result["text"]
@@ -129,7 +147,7 @@ async def parse_document(file, ocr_language: str = "auto"):
                             image = bounded_image(page)
                         except ValueError as exc:
                             raise HTTPException(413, str(exc)) from exc
-                        recognized = ocr_one(image, i)
+                        recognized = await ocr_one(image, i)
                         # On hybrid pages, do not lose legitimate selectable
                         # header/footer text when OCR detects too little.
                         content = recognized if len(recognized.strip()) >= len(native.strip()) else native
@@ -141,7 +159,7 @@ async def parse_document(file, ocr_language: str = "auto"):
                 image = read_image(raw)
             except ValueError as exc:
                 raise HTTPException(422, str(exc)) from exc
-            page_texts = [(1, ocr_one(image, 1))]
+            page_texts = [(1, await ocr_one(image, 1))]
         elif ext == ".docx":
             doc = Document(BytesIO(raw))
             content = "\n".join(
