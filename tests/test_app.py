@@ -50,3 +50,16 @@ def test_comparison_pattern_delta():
 def test_advanced_assets():
     assert client.get("/static/features.js").status_code==200
     assert b"featureSuite" in client.get("/").content
+
+
+def test_overview_expansion_assets():
+    home = client.get("/")
+    assert home.status_code == 200
+    assert b"ovMetricGrid" in home.content
+    assert b"ovPriorityQueue" in home.content
+    assert b"ovCommercialTerms" in home.content
+    assert b"ov-journey" in home.content
+    assert b"/static/overview.js" in home.content
+    assert b"/static/overview.css" in home.content
+    assert client.get("/static/overview.js").status_code == 200
+    assert client.get("/static/overview.css").status_code == 200
