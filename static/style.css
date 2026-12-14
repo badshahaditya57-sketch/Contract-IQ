@@ -51,6 +51,7 @@ body{background:#faf9f6;color:var(--ink);font-family:Inter,system-ui,-apple-syst
     overflow-y: scroll;
     overflow-x: hidden;
     scrollbar-width: auto;
+    scrollbar-gutter: stable;
     scrollbar-color: #a99577 #302820;
   }
   .sidebar nav::-webkit-scrollbar { display: block; width: 9px; }
