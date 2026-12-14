@@ -63,3 +63,22 @@ body{background:#faf9f6;color:var(--ink);font-family:Inter,system-ui,-apple-syst
   .sidebar { height: auto; overflow: visible; }
   .sidebar nav { flex: none; min-height: auto; overflow-x: auto; overflow-y: hidden; }
 }
+
+/* ContractIQ document intelligence add-ons — same existing Espresso & Champagne theme. */
+.ci-assist-grid{margin-top:18px;align-items:stretch}
+.ci-assist-card{min-width:0;border:1px solid #ded6c9;background:#faf9f6;border-radius:5px;padding:19px}
+.ci-assist-card h3{font-family:Georgia,serif;font-size:19px;color:#302820;font-weight:400;margin:0 0 12px}
+.ci-assist-card .subtitle{line-height:1.65;font-size:11px}
+.ci-assist-card label{display:block;margin-top:16px;color:#786958;font-size:11px}
+.ci-assist-card textarea{display:block;width:100%;max-width:100%;resize:vertical;min-height:85px;border:1px solid #ded6c9;border-radius:4px;background:#fff;color:#302820;padding:10px;font:12px/1.6 inherit;margin-top:5px}
+.ci-assist-card .ci-consent{display:flex;gap:10px;align-items:start;color:#302820;line-height:1.45}
+.ci-consent input{margin:3px 0 0;accent-color:#786958;flex-shrink:0}
+.ci-assist-card button:disabled{opacity:.45;cursor:not-allowed}
+.ci-assist-results{margin-top:13px;font-size:12px;line-height:1.55;overflow-wrap:anywhere}
+.ci-assist-results h4{font-size:12px;margin:17px 0 9px}
+.ci-law-entry{border-left:3px solid #c6b69d;padding:7px 10px;margin:10px 0;background:#f1ede5}
+.ci-law-entry a{color:#302820;font-size:12px;text-decoration:underline;text-underline-offset:3px}
+.ci-law-entry a:hover{color:#786958}
+.ci-ai-answer{white-space:pre-wrap;line-height:1.75;background:#fff;border:1px solid #e8d9b5;border-radius:3px;padding:12px}
+#ciOcrAvailability,#ciOcrNotice{font-size:11px;line-height:1.55}
+@media(max-width:800px){.ci-assist-grid{grid-template-columns:1fr}}
