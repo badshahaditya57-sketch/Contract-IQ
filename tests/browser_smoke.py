@@ -73,8 +73,38 @@ with sync_playwright() as p:
         expect(card.locator(".severity")).to_have_text("High")
     page.locator(".nav[data-page=overview]").click()
     expect(page.locator("#overviewAnalytics .stat")).to_have_count(4)
+    # Desktop sidebar remains on the right without a separate visible track.
+    assert page.locator("#mobileNavToggle").is_hidden()
+    assert page.locator("#workspaceNav").is_visible()
+
+    # Tablet and phones must NOT display a permanent sidebar beside content.
+    # Some phone browsers request a ~980-CSS-pixel desktop viewport: cover that too.
+    for width in (980, 768, 390, 320):
+        page.set_viewport_size({"width": width, "height": 844})
+        expect(page.locator("#mobileNavToggle")).to_be_visible()
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
+        assert page.locator("main").evaluate("e => Math.abs(e.getBoundingClientRect().width - innerWidth)") <= 2
+        assert page.locator("#workspaceNav").evaluate("e => getComputedStyle(e).visibility") == "hidden"
+        assert page.locator("#workspaceNav").evaluate("e => e.getBoundingClientRect().left >= innerWidth")
+        assert page.locator("#mobileNavToggle").get_attribute("aria-expanded") == "false"
+        # Menu opens from the right, preserving the eight existing navigation actions.
+        page.locator("#mobileNavToggle").click()
+        expect(page.locator("#workspaceNav")).to_be_visible()
+        assert page.locator("#workspaceNav .nav").count() == 8
+        assert page.locator("#mobileNavToggle").get_attribute("aria-expanded") == "true"
+        page.keyboard.press("Escape")
+        assert page.locator("#workspaceNav").evaluate("e => getComputedStyle(e).visibility") == "hidden"
+        assert page.locator("#mobileNavToggle").get_attribute("aria-expanded") == "false"
+
     page.set_viewport_size({"width": 390, "height": 844})
-    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
-    page.locator(".nav[data-page=compare]").click()
+    page.locator("#mobileNavToggle").click()
+    page.locator("#workspaceNav .nav[data-page=compare]").click()
     expect(page.locator("#compare")).to_be_visible()
+    assert page.locator("#mobileNavToggle").get_attribute("aria-expanded") == "false"
+    assert page.locator("#workspaceNav").evaluate("e => getComputedStyle(e).visibility") == "hidden"
+    assert page.evaluate("window.scrollY") == 0
+    # Backdrop closes the menu without navigating.
+    page.locator("#mobileNavToggle").click()
+    page.locator("#mobileNavBackdrop").click(position={"x": 10, "y": 200})
+    assert page.locator("#mobileNavToggle").get_attribute("aria-expanded") == "false"
     browser.close()
