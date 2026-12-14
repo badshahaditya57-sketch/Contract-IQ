@@ -21,9 +21,13 @@
   fetch("/api/capabilities").then(async response => {
     if (!response.ok) throw Error("Capabilities unavailable");
     const caps = await response.json();
+    const langs = caps.ocr?.languages || [];
     el("ciOcrAvailability").textContent = caps.ocr_runtime_available
-      ? "OCR available for scanned English-language PDF pages; verify extracted text."
-      : "OCR runtime not installed on this server. Selectable-text files still work.";
+      ? "Advanced OCR ready: scanned PDFs and photos · " + langs.join(" + ") +
+        " · rotation, cleanup and confidence checks. Verify important words against the scan."
+      : "OCR engine is not installed on this server. Text-based PDF/DOCX/TXT files still work; scanned PDFs and images require the OCR Docker runtime.";
+    const hindi = el("ciOcrLanguage").querySelector('option[value="eng+hin"]');
+    hindi.disabled = !langs.includes("hin");
     aiAvailable = Boolean(caps.llm_configured);
     el("ciAiAvailability").textContent = aiAvailable
       ? "AI API configured. An excerpt is sent only after you consent and request an explanation."
@@ -164,10 +168,27 @@
     const data = event.detail;
     const note = el("ciOcrNotice");
     const pages = Array.isArray(data.ocr_pages) ? data.ocr_pages : [];
+    const details = Array.isArray(data.ocr_details) ? data.ocr_details : [];
+    const quality = el("ciOcrQuality");
+    const grid = el("ciOcrPages");
+    grid.replaceChildren();
     note.hidden = pages.length === 0;
-    if (pages.length) note.textContent = "OCR was used on PDF " +
-      (pages.length > 1 ? "pages " : "page ") + pages.join(", ") +
-      ". Please verify the transcribed text against the original scanned pages.";
+    quality.hidden = details.length === 0;
+    if (pages.length) note.textContent = "Advanced OCR analyzed " + pages.length +
+      (pages.length === 1 ? " page" : " pages") +
+      ". Verify extracted contract wording before relying on any risk flag.";
+    for (const item of details) {
+      const card = add("div", undefined, "ci-ocr-page");
+      card.append(add("strong", "Page " + item.page + " · " + item.confidence.toFixed(1) +
+        " / 100 recognizer confidence"));
+      card.append(add("p", item.word_count + " recognized words · " + item.language +
+        " · " + item.method + " · rotation " + item.rotation_corrected + "°" +
+        (item.deskew_degrees ? " · deskew " + item.deskew_degrees + "°" : ""), "subtitle"));
+      for (const warning of item.warnings || []) {
+        card.append(add("p", "Review required: " + warning, "ci-ocr-warning"));
+      }
+      grid.append(card);
+    }
     const finding = data.findings?.find(item => item.evidence?.length);
     el("ciAiExcerpt").value = finding?.evidence?.[0]?.quote?.slice(0,1500) || "";
     el("ciAiConsent").checked = false;  // Never carry consent between analyses.
