@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="360" viewBox="0 0 1200 360" role="img" aria-labelledby="title desc">
+<title id="title">ContractIQ — Understand Before You Sign</title>
+<desc id="desc">A friendly espresso-colored robot scans a contract while three champagne risk markers gently appear.</desc>
+<style>
+.scan{animation:scan 8s ease-in-out infinite}.risk1{animation:reveal 8s ease-in-out infinite}.risk2{animation:reveal 8s ease-in-out infinite 1.2s}.risk3{animation:reveal 8s ease-in-out infinite 2.4s}.eye{animation:blink 8s ease-in-out infinite}
+@keyframes scan{0%,10%,90%,100%{transform:translateY(0)}45%,55%{transform:translateY(132px)}}@keyframes reveal{0%,12%{opacity:.12}30%,75%{opacity:1}95%,100%{opacity:.12}}@keyframes blink{0%,47%,51%,100%{transform:scaleY(1)}49%{transform:scaleY(.18)}}
+@media(prefers-reduced-motion:reduce){.scan,.risk1,.risk2,.risk3,.eye{animation:none}.risk1,.risk2,.risk3{opacity:1}}
+</style>
+<rect width="1200" height="360" rx="20" fill="#FAF6EE"/>
+<rect x="18" y="18" width="1164" height="324" rx="14" fill="none" stroke="#E8D9B5" stroke-width="2"/>
+<path d="M42 296H540" stroke="#E8D9B5" stroke-width="2"/>
+<text x="70" y="142" font-family="Georgia,serif" font-size="78" font-weight="bold" fill="#302820">ContractIQ</text>
+<text x="74" y="184" font-family="Arial,sans-serif" font-size="24" letter-spacing="1.2" fill="#786958">Understand Before You Sign.</text>
+<rect x="74" y="220" width="322" height="2" fill="#E8D9B5"/>
+<text x="74" y="255" font-family="Arial,sans-serif" font-size="17" fill="#786958">Transparent, rule-based contract screening</text>
+<rect x="765" y="42" width="308" height="276" rx="13" fill="#fffdf8" stroke="#D7C8A7" stroke-width="3"/>
+<path d="M795 83H986M795 103H1039M795 123H1018M795 163H1027M795 203H1006M795 243H1038M795 263H986" stroke="#B5A68D" stroke-width="8" stroke-linecap="round" opacity=".55"/>
+<rect class="risk1" x="791" y="145" width="239" height="27" rx="5" fill="#E8D9B5" opacity=".12"/>
+<rect class="risk2" x="791" y="185" width="224" height="27" rx="5" fill="#E8D9B5" opacity=".12"/>
+<rect class="risk3" x="791" y="225" width="250" height="27" rx="5" fill="#E8D9B5" opacity=".12"/>
+<g class="scan"><rect x="778" y="77" width="283" height="3" rx="2" fill="#786958"/><rect x="778" y="80" width="283" height="18" fill="#E8D9B5" opacity=".32"/></g>
+<path d="M687 200H757" stroke="#786958" stroke-width="9" stroke-linecap="round"/>
+<rect x="554" y="126" width="137" height="143" rx="32" fill="#302820"/>
+<rect x="575" y="145" width="95" height="68" rx="20" fill="#FAF6EE"/>
+<g class="eye" style="transform-origin:606px 180px"><circle cx="606" cy="179" r="7" fill="#302820"/></g>
+<g class="eye" style="transform-origin:642px 180px"><circle cx="642" cy="179" r="7" fill="#302820"/></g>
+<path d="M609 196Q624 206 639 196" fill="none" stroke="#786958" stroke-width="3" stroke-linecap="round"/>
+<path d="M624 126V107" stroke="#302820" stroke-width="6"/><circle cx="624" cy="101" r="9" fill="#E8D9B5" stroke="#302820" stroke-width="4"/>
+<rect x="575" y="230" width="95" height="13" rx="6" fill="#786958"/>
+<path d="M582 269V284M664 269V284" stroke="#302820" stroke-width="10" stroke-linecap="round"/>
+<circle cx="690" cy="200" r="13" fill="#E8D9B5" stroke="#302820" stroke-width="4"/>
+<text x="920" y="303" text-anchor="middle" font-family="Arial,sans-serif" font-size="12" letter-spacing="2" fill="#786958">REVIEW THE EVIDENCE</text>
+</svg>
