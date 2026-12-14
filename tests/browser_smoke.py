@@ -49,6 +49,7 @@ with sync_playwright() as p:
     page.locator("#overviewSample").click()
     expect(page.locator("#results")).to_be_visible(timeout=20000)
     expect(page.locator("#ciLegalSearch")).to_be_visible()
+    assert page.locator("#ciLegalQuery").input_value() == ""
     page.locator("#ciLegalQuery").fill("indemnity")
     page.locator("#ciLegalSearch").click()
     expect(page.locator("#ciLegalResults .ci-law-entry").first).to_be_visible(timeout=12000)
@@ -57,6 +58,7 @@ with sync_playwright() as p:
     page.locator("#ciLegalQuery").fill("What does section 74 say about contractual penalties?")
     page.locator("#ciRagAsk").click()
     expect(page.locator("#ciRagAnswer")).to_contain_text("Section 74", timeout=15000)
+    expect(page.locator("#ciRagAnswer")).not_to_contain_text("Section 147")
     expect(page.locator("#ciRagAnswer .ci-law-entry").first).to_be_visible()
     expect(page.locator("#ciRagAnswer")).to_contain_text("India Code")
     expect(page.locator("#ciAiConsent")).not_to_be_checked()
