@@ -48,6 +48,9 @@ with sync_playwright() as p:
     page.locator(".nav[data-page=overview]").click()
     page.locator("#overviewSample").click()
     expect(page.locator("#results")).to_be_visible(timeout=20000)
+    expect(page.locator("#ciOcrLanguage")).to_be_visible()
+    expect(page.locator("#ciOcrQuality")).to_be_hidden()
+    assert page.locator("#ciOcrLanguage option").count() == 3
     expect(page.locator("#ciLegalSearch")).to_be_visible()
     assert page.locator("#ciLegalQuery").input_value() == ""
     page.locator("#ciLegalQuery").fill("indemnity")

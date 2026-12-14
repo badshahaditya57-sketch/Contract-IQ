@@ -64,7 +64,7 @@ ContractIQ retains the deterministic ten-category screening engine. The optional
 
 | Capability | Actual implementation | Availability |
 | --- | --- | --- |
-| Scanned PDF OCR | PyMuPDF OCR fallback through Tesseract for image-based English PDF pages (up to six per upload) | Requires the Tesseract runtime and English trained data |
+| Advanced scanned-document OCR | Bounded image rendering, English/Hindi Tesseract OCR, EXIF/orientation correction, conservative deskew, contrast cleanup and per-page recognizer confidence | Requires an OCR-capable runtime with installed language packs; tested with synthetic scans |
 | Page-linked evidence | Preserves the original 1-based PDF page number for each extracted text segment and matched finding | Available for PDF uploads; no invented DOCX/TXT page citations |
 | Indian statutory RAG | Full-text BM25 retrieval, section-level evidence and extractive quote-backed answers from a versioned *Indian Contract Act, 1872* corpus | Available without an API key; **one Act currently indexed, not all Indian law** |
 | Optional LLM explanation | User-selected clause excerpt (maximum 1,500 characters), explicit consent and retrieved full statutory passages; unsupported citation IDs rejected | External OpenAI API requires a server-side `OPENAI_API_KEY` |
@@ -72,16 +72,32 @@ ContractIQ retains the deterministic ten-category screening engine. The optional
 
 ### Using these features
 
-1. Upload a text-based or scanned English PDF in **Contract Analyzer**. OCR runs only for scanned/image pages when Tesseract is available; otherwise a clear error explains the missing dependency.
-2. Inspect findings and original PDF page numbers in **Risk Intelligence** and the document viewer.
+1. Upload a selectable-text or scanned **PDF**, a scanned **PNG/JPG/WEBP** image, **DOCX**, or **TXT** in **Contract Analyzer**. Choose English, English+Hindi, or Automatic OCR. OCR is used for scanned/image-dominant pages; selectable text remains fast and unchanged.
+2. Inspect findings, page citations and the **OCR extraction quality** panel, including word counts, Tesseract confidence and low-confidence warnings. Recognizer confidence is not a benchmarked text-accuracy score.
 3. Use **Indian Law RAG** to search full-text statutory excerpts and create a quote-backed research summary. The bundled corpus currently covers the Indian Contract Act only, in an independently unverified 2026-06-25 transcription. Open the official India Code PDF and confirm current statutory text, amendments and applicability.
 4. Optionally paste a selected clause into **AI clause explanation**, tick the explicit consent checkbox, and request a plain-language explanation if the server has an API key. Treat all AI output as unverified and consult qualified counsel.
 
-**OCR setup:** On Windows, install Tesseract OCR with English language files and make the executable available on `PATH`; on Debian/Ubuntu, install `tesseract-ocr` and `tesseract-ocr-eng`. An optional `Dockerfile` in this repository installs them reproducibly. The current Render service is a **native Python runtime**; its availability indicator may report OCR unavailable until the service is migrated to an OCR-capable runtime.
+**OCR setup:** On Windows, install Tesseract with English and optional Hindi language data and place `tesseract` on `PATH`. On Debian/Ubuntu, install `tesseract-ocr`, `tesseract-ocr-eng`, `tesseract-ocr-hin`, and `tesseract-ocr-osd`. The project `Dockerfile` installs all these packages. **Important:** The existing Render app uses a *native Python runtime*, so publishing this code alone does **not** install Tesseract there. Enable OCR by migrating that service to the Docker runtime or deploying an explicitly OCR-capable environment. Always check `GET /api/ocr/capabilities` before demonstrating scanned files.
 
 **Optional AI configuration:** Set `OPENAI_API_KEY` securely in the server environment—not in the repository, a browser, or chat. `OPENAI_MODEL` optionally selects an available model. Without the key, AI explanations remain disabled, while deterministic review and reference lookup still work. Enabling a paid model may incur API usage charges; a public production deployment also needs authentication, quotas and review of privacy controls.
 
 **Limitations:** The RAG engine is implemented but contains **only the explicitly indexed Acts**; it is not a complete or independently authenticated current-law corpus. It has no Indian case-law retrieval, calibrated legal-risk score or legally validated interpretation. Reference results are *research leads*, not determinations of the applicable law. OCR can misread scans. The optional model can produce unsupported or incorrect interpretations. Use fictional/non-sensitive agreements until privacy and access controls are independently assessed.
+
+### Advanced OCR implementation and evaluation
+
+The local OCR engine lives in [`ocr_engine.py`](ocr_engine.py) and is integrated into the existing `POST /api/analyze`, `POST /api/compare`, and `POST /api/report` upload workflows. It supports:
+
+- Scanned/image-dominant and hybrid PDFs, scanned PNG/JPG/WEBP contracts, plus unchanged PDF/DOCX/TXT text extraction.
+- EXIF orientation handling for photos, Tesseract orientation detection for rotated text and bounded +/-3° deskew for mild scanning skew.
+- Conservative image enhancement (autocontrast, denoising and fallback layout mode) when first-pass recognition looks weak.
+- Selectable `ocr_language=auto|eng|eng+hin`; Hindi is available only when that Tesseract language pack is installed.
+- **Per-page evidence**, word count, language, correction details, mean Tesseract confidence and explicit low-confidence warnings.
+- Safety limits: 8 MB per upload, 120 PDF pages, at most six OCR pages, capped image resolution and bounded processing time per OCR pass.
+- No third-party OCR API; document text stays in the app's request process. Avoid real sensitive contracts on the public prototype until server access and privacy safeguards are reviewed.
+
+Read `GET /api/ocr/capabilities` for actual runtime readiness and installed languages. OCR does **not** interpret law or validate clauses; errors in recognition can propagate to the deterministic risk rules and legal source search.
+
+[OCR validation plan and dataset-scoring script](docs/OCR_VALIDATION.md) cover measured character/word error rates. **No accuracy claim may be made from synthetic tests alone.**
 
 ### Full-text Indian Law RAG (implemented; scoped)
 
