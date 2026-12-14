@@ -6,6 +6,9 @@ with sync_playwright() as p:
     page.goto("http://127.0.0.1:8000/")
     expect(page.locator("#overview")).to_be_visible()
     assert page.locator(".sidebar").bounding_box()["x"] > page.locator("main").bounding_box()["x"]
+    assert page.locator(".sidefoot").count() == 0
+    assert page.locator(".sidebar .nav").count() == 8
+    assert page.locator(".sidebar .nav").last.bounding_box()["y"] > page.locator(".sidebar .nav").first.bounding_box()["y"] + 325
     # The expanded homepage must use actual, explicitly labeled demo API data.
     expect(page.locator("#ovDataLabel")).to_have_text("FICTIONAL SAMPLE")
     expect(page.locator("#ovMetricGrid .ov-metric")).to_have_count(4, timeout=20000)
