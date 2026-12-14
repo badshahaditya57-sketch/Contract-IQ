@@ -5,6 +5,15 @@ with sync_playwright() as p:
     page = browser.new_page(viewport={"width": 1440, "height": 900}, reduced_motion="reduce")
     page.goto("http://127.0.0.1:8000/")
     expect(page.locator("#overview")).to_be_visible()
+    # Outer page scrollbar is hidden, without disabling page scrolling.
+    assert page.evaluate("getComputedStyle(document.documentElement).scrollbarWidth") == "none"
+    assert page.evaluate("document.documentElement.scrollHeight > innerHeight")
+    page.evaluate("window.scrollTo(0, 400)")
+    assert page.evaluate("window.scrollY") > 0
+    page.evaluate("window.scrollTo(0, 0)")
+    # Sidebar navigation remains a separate, scrollable region.
+    assert page.locator(".sidebar nav").evaluate("e => getComputedStyle(e).overflowY") in ("auto", "scroll")
+
     assert page.locator(".sidebar").bounding_box()["x"] > page.locator("main").bounding_box()["x"]
     assert page.locator(".sidefoot").count() == 0
     assert page.locator(".sidebar .nav").count() == 8
