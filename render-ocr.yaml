@@ -1,0 +1,14 @@
+# OPTIONAL migration plan for ContractIQ's EXISTING Render web service.
+# Apply through a Render Blueprint only after inspecting and approving its
+# infrastructure-change plan. This does not modify the current native service
+# merely by existing in GitHub.
+services:
+  - type: web
+    name: contractiq-demo
+    runtime: docker
+    plan: free
+    region: singapore
+    repo: https://github.com/badshahaditya57-sketch/Contract-IQ
+    branch: main
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/health
