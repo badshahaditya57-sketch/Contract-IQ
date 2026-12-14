@@ -23,3 +23,17 @@ const panel=$('#financial');panel.replaceChildren();for(const [label,key] of [['
 $('#download').onclick=async()=>{if(!file.files.length)return;$('#download').disabled=true;try{let b=new FormData();b.append('file',file.files[0]);const r=await fetch('/api/report',{method:'POST',body:b});if(!r.ok)throw Error('Report generation failed');let url=URL.createObjectURL(await r.blob()),a=node('a');a.href=url;a.download='contractiq-report.pdf';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}catch(e){error(e)}finally{$('#download').disabled=false}};
 [['#original','#origName'],['#revised','#revName']].forEach(([i,l])=>$(i).onchange=()=>$(l).textContent=$(i).files[0]?.name||'No file selected');
 $('#runCompare').onclick=async()=>{const err=$('#compareError');err.hidden=true;if(!$('#original').files.length||!$('#revised').files.length){error(new Error('Select both files.'),'#compareError');return}const b=new FormData();b.append('original',$('#original').files[0]);b.append('revised',$('#revised').files[0]);$('#runCompare').disabled=true;try{const result=await unpack(await fetch('/api/compare',{method:'POST',body:b})),root=$('#compareResult');root.replaceChildren(node('h2','',result.total_changes+' text change groups'));if(!result.changes.length)root.append(node('p','','No text differences detected.'));for(const item of result.changes){let card=node('div','change');card.append(node('b','',item.type));if(item.before)card.append(node('pre','old','Before: '+item.before));if(item.after)card.append(node('pre','new','After: '+item.after));root.append(card)}}catch(e){error(e,'#compareError')}finally{$('#runCompare').disabled=false}};
+
+const originalRender=render;
+render=function(data){
+ originalRender(data);
+ let dash=document.getElementById('riskDashboard');
+ if(!dash){dash=node('section','panel');dash.id='riskDashboard';document.querySelector('.analysisgrid').before(dash)}
+ dash.replaceChildren(node('h3','','Risk intelligence'));
+ const total=data.findings.length;
+ for(const level of ['High','Medium','Low']){
+ const count=data.findings.filter(f=>f.severity===level).length;
+ const row=node('div','term');const label=node('span','',level+' priority');const bar=node('progress','');bar.max=Math.max(total,1);bar.value=count;bar.setAttribute('aria-label',level+' priority findings');row.append(label,bar,node('strong','',count));dash.append(row)}
+ const filters=node('div','actions');
+ for(const level of ['All','High','Medium','Low']){const b=node('button','outline',level);b.type='button';b.onclick=()=>{document.querySelectorAll('#findings .finding').forEach(c=>{c.hidden=level!=='All'&&!c.querySelector('.severity').classList.contains(level)});filters.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',String(x===b)))};b.setAttribute('aria-pressed',String(level==='All'));filters.append(b)}dash.append(filters);
+};
