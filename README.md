@@ -22,4 +22,4 @@ Deploy as a Web Service using the provided `render.yaml` blueprint, or use `pip 
 ## Crucial limitations
 This is a **heuristic prototype, not a validated legal AI system**. Risk detection uses transparent regex patterns, not an LLM. It can miss clauses and make false-positive findings. The risk indicator is arbitrary and not a probability. PDF page-accurate citations, OCR, legal accuracy validation and production security controls are not implemented. Uploaded data is processed in memory by the application but hosting infrastructure may retain logs. Do not use confidential or sensitive agreements without reviewing the hosting and data-protection setup. Obtain qualified legal review before relying on any conclusion.
 
-Team: Aditya Raj (AI/ML & GTM), Prashant Singh (Product & Design).
+Team: Aditya Raj (AI/ML & GTM)
