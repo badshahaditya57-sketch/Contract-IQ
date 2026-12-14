@@ -246,8 +246,8 @@ async def compare(original:UploadFile=File(...),revised:UploadFile=File(...)):
                             "original_indicator":before["score"],"revised_indicator":after["score"]},
             "note":"Text comparison and heuristic pattern differences only; not a legal materiality assessment."}
 @app.post("/api/report")
-async def report(file:UploadFile=File(...)):
-    name,raw,pages,ocr_pages,ocr_details,source_type=await parse_document(file)
+async def report(file:UploadFile=File(...), ocr_language: str=Form("auto")):
+    name,raw,pages,ocr_pages,ocr_details,source_type=await parse_document(file,ocr_language)
     result=scan(raw,name,source_pages=pages,ocr_pages=ocr_pages,ocr_details=ocr_details,source_type=source_type)
     output=BytesIO();pdf=canvas.Canvas(output,pagesize=A4);w,h=A4;y=h-50
     def write(value,size=10):
