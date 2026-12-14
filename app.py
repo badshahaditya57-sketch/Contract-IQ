@@ -5,7 +5,7 @@ from collections import Counter
 from difflib import SequenceMatcher
 from io import BytesIO
 from pathlib import Path
-from fastapi import FastAPI, UploadFile, File, HTTPException, Query
+from fastapi import FastAPI, UploadFile, File, Form, HTTPException, Query
 from pydantic import BaseModel, Field
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse, StreamingResponse
@@ -17,6 +17,8 @@ from reportlab.lib.utils import simpleSplit
 from legal_context import retrieve_sections, source_metadata
 from ai_assist import ExplainRequest, explain_clause, llm_configured, answer_from_rag
 from statutory_rag import retrieve as rag_retrieve, coverage as rag_coverage, extractive_answer
+from ocr_engine import (OCR_MAX_PAGES, available_languages, choose_languages, needs_ocr,
+                        bounded_image, read_image, ocr_image, public_metadata, runtime_capabilities)
 
 BASE=Path(__file__).parent
 app=FastAPI(title="ContractIQ - Team Tejas",version="1.0.0")
@@ -54,7 +56,7 @@ def enrichment(text, lines, findings, pages=None):
             "calculation_note":"Amounts, percentages and periods are candidates; no penalty is calculated without confirmed base, rate and duration."}
 def segments(text):
     return [s.strip() for s in re.split(r"(?<=[.!?])\s+|\n+",text) if s.strip()]
-def scan(text,name="Agreement", source_pages=None, ocr_pages=None):
+def scan(text,name="Agreement", source_pages=None, ocr_pages=None, ocr_details=None, source_type="text"):
     if not text.strip(): raise HTTPException(422,"No usable text detected. OCR may be unavailable or unable to read the scanned document.")
     if len(text)>200000:raise HTTPException(413,"Contract text exceeds the prototype limit.")
     if source_pages is not None:
@@ -70,78 +72,114 @@ def scan(text,name="Agreement", source_pages=None, ocr_pages=None):
         if matches:found.append(dict(title=title,severity=severity,category=category,meaning=meaning,action=action,evidence=matches[:3],occurrences=len(matches)))
     found.sort(key=lambda x:{"High":0,"Medium":1,"Low":2}[x["severity"]])
     counts=Counter(f["severity"] for f in found)
-    return {**enrichment(text,lines,found,page_map),"filename":name,"ocr_pages":ocr_pages or [],"page_citations_available":bool(page_map),"score":min(100,24*counts["High"]+11*counts["Medium"]+3*counts["Low"]),"counts":dict(High=counts["High"],Medium=counts["Medium"],Low=counts["Low"]),"segments":len(lines),"findings":found,"financials":{"amounts":list(dict.fromkeys(re.findall(r"(?:₹|INR\s*|Rs\.?\s*)([\d,]+(?:\.\d+)?)",text,re.I)))[:12],"percentages":list(dict.fromkeys(re.findall(r"\d+(?:\.\d+)?\s*%",text)))[:12],"periods":list(dict.fromkeys(re.findall(r"(?:Net[ -]?)?\d+\s*days?",text,re.I)))[:12]},"disclaimer":"Rule-based demo only, not legal advice. The score is an unvalidated heuristic, not a legal-risk probability."}
-MAX_OCR_PAGES=6
-OCR_DPI=125
+    return {**enrichment(text,lines,found,page_map),"filename":name,"source_type":source_type,"ocr_pages":ocr_pages or [],
+            "ocr_details":ocr_details or [],"ocr_summary":{
+                "processed_pages":len(ocr_details or []),
+                "mean_confidence":(round(sum(d["confidence"] for d in ocr_details)/len(ocr_details),1) if ocr_details else None),
+                "low_confidence_pages":[d["page"] for d in (ocr_details or []) if d["low_confidence"]],
+                "note":"Tesseract confidence is NOT a measured accuracy percentage; manually verify scanned text."
+            },
+            "page_citations_available":bool(page_map),"score":min(100,24*counts["High"]+11*counts["Medium"]+3*counts["Low"]),"counts":dict(High=counts["High"],Medium=counts["Medium"],Low=counts["Low"]),"segments":len(lines),"findings":found,"financials":{"amounts":list(dict.fromkeys(re.findall(r"(?:₹|INR\s*|Rs\.?\s*)([\d,]+(?:\.\d+)?)",text,re.I)))[:12],"percentages":list(dict.fromkeys(re.findall(r"\d+(?:\.\d+)?\s*%",text)))[:12],"periods":list(dict.fromkeys(re.findall(r"(?:Net[ -]?)?\d+\s*days?",text,re.I)))[:12]},"disclaimer":"Rule-based demo only, not legal advice. The score is an unvalidated heuristic, not a legal-risk probability."}
+MAX_OCR_PAGES = OCR_MAX_PAGES
 
-async def parse_document(file):
-    """Parse contract text with page metadata; OCR only image-based PDF pages.
-
-    Page numbers are 1-based PDF page numbers. DOCX/TXT have no reliable
-    page mapping and never receive invented page citations.
-    """
-    name=Path(file.filename or "document.txt").name
-    ext=Path(name).suffix.lower()
-    if ext not in (".pdf",".docx",".txt"):
-        raise HTTPException(415,"Supported formats: PDF, DOCX, TXT.")
-    raw=await file.read(8*1024*1024+1)
-    if len(raw)>8*1024*1024:
-        raise HTTPException(413,"Maximum upload: 8 MB.")
+async def parse_document(file, ocr_language: str = "auto"):
+    """Safely parse text/image/PDF inputs with per-page metadata and OCR diagnostics."""
+    name = Path(file.filename or "document.txt").name
+    ext = Path(name).suffix.lower()
+    if ext not in (".pdf", ".docx", ".txt", ".png", ".jpg", ".jpeg", ".webp"):
+        raise HTTPException(415, "Supported formats: PDF, DOCX, TXT, PNG, JPG, WEBP.")
+    if ocr_language not in ("auto", "eng", "eng+hin"):
+        raise HTTPException(422, "Invalid OCR language selection.")
+    raw = await file.read(8 * 1024 * 1024 + 1)
+    if len(raw) > 8 * 1024 * 1024:
+        raise HTTPException(413, "Maximum upload size: 8 MB.")
     if not raw:
-        raise HTTPException(422,"File is empty.")
-    page_texts=[]
-    ocr_pages=[]
+        raise HTTPException(422, "File is empty.")
+    page_texts = []
+    ocr_pages = []
+    ocr_details = []
+    source_type = "pdf" if ext == ".pdf" else "image" if ext in (".png", ".jpg", ".jpeg", ".webp") else "text"
+
+    def ocr_one(image, page_number):
+        if len(ocr_pages) >= MAX_OCR_PAGES:
+            raise HTTPException(413, f"Maximum OCR pages per upload: {MAX_OCR_PAGES}.")
+        try:
+            result = ocr_image(image, language=ocr_language, page_number=page_number)
+        except ValueError as exc:
+            raise HTTPException(413, str(exc)) from exc
+        except RuntimeError as exc:
+            if "not installed" in str(exc) or "unavailable" in str(exc):
+                raise HTTPException(503, str(exc)) from exc
+            raise HTTPException(422, str(exc)) from exc
+        ocr_pages.append(page_number)
+        ocr_details.append(public_metadata(result))
+        return result["text"]
+
     try:
-        if ext==".pdf":
-            with fitz.open(stream=raw,filetype="pdf") as doc:
+        if ext == ".pdf":
+            with fitz.open(stream=raw, filetype="pdf") as doc:
                 if doc.needs_pass:
-                    raise HTTPException(422,"Encrypted PDFs need to be unlocked before upload.")
-                if len(doc)>120:
-                    raise HTTPException(413,"Maximum PDF length: 120 pages.")
-                for i,page in enumerate(doc):
-                    content=page.get_text("text")
-                    if len(content.strip())<25 and bool(page.get_images(full=True)):
-                        if len(ocr_pages)>=MAX_OCR_PAGES:
-                            raise HTTPException(413, f"OCR is limited to {MAX_OCR_PAGES} scanned pages per upload.")
-                        if page.rect.width*page.rect.height > 2500*2500:
-                            raise HTTPException(413, "Scanned page dimensions are too large for this demo.")
+                    raise HTTPException(422, "Unlock the encrypted PDF before upload.")
+                if len(doc) > 120:
+                    raise HTTPException(413, "Maximum PDF length: 120 pages.")
+                for i, page in enumerate(doc, 1):
+                    native = page.get_text("text")
+                    if needs_ocr(page, native):
                         try:
-                            textpage=page.get_textpage_ocr(language="eng",dpi=OCR_DPI,full=True)
-                            content=page.get_text("text",textpage=textpage)
-                            ocr_pages.append(i+1)
-                        except Exception as exc:
-                            raise HTTPException(503,"Scanned PDF OCR could not run. Install Tesseract and its English language data, or upload a selectable-text PDF.") from exc
-                    page_texts.append((i+1,content))
-        elif ext==".docx":
-            doc=Document(BytesIO(raw))
-            content="\n".join([p.text for p in doc.paragraphs]+[cell.text for table in doc.tables for row in table.rows for cell in row.cells])
-            page_texts=[(None,content)]
+                            image = bounded_image(page)
+                        except ValueError as exc:
+                            raise HTTPException(413, str(exc)) from exc
+                        recognized = ocr_one(image, i)
+                        # On hybrid pages, do not lose legitimate selectable
+                        # header/footer text when OCR detects too little.
+                        content = recognized if len(recognized.strip()) >= len(native.strip()) else native
+                    else:
+                        content = native
+                    page_texts.append((i, content))
+        elif ext in (".png", ".jpg", ".jpeg", ".webp"):
+            try:
+                image = read_image(raw)
+            except ValueError as exc:
+                raise HTTPException(422, str(exc)) from exc
+            page_texts = [(1, ocr_one(image, 1))]
+        elif ext == ".docx":
+            doc = Document(BytesIO(raw))
+            content = "\n".join(
+                [p.text for p in doc.paragraphs] +
+                [cell.text for table in doc.tables for row in table.rows for cell in row.cells]
+            )
+            page_texts = [(None, content)]
         else:
-            page_texts=[(None,raw.decode("utf-8-sig"))]
+            page_texts = [(None, raw.decode("utf-8-sig"))]
     except HTTPException:
         raise
     except Exception as exc:
-        raise HTTPException(422,"Could not read document.") from exc
-    text="\n".join(p for _,p in page_texts)
+        raise HTTPException(422, "Could not read document. Please use a valid file.") from exc
+
+    text = "\n".join(p for _, p in page_texts)
     if not text.strip():
-        raise HTTPException(422,"No readable text detected. Try a clearer scan or a selectable-text document.")
-    if len(text)>200000:
-        raise HTTPException(413,"Contract text exceeds the prototype limit.")
-    return name,text,page_texts,ocr_pages
+        raise HTTPException(422, "No readable text found. Try a clearer scan, higher resolution or selectable-text PDF.")
+    if len(text) > 200000:
+        raise HTTPException(413, "Contract text exceeds the prototype limit.")
+    return name, text, page_texts, ocr_pages, ocr_details, source_type
 
 async def parse(file):
-    name,text,_,_=await parse_document(file)
-    return name,text
+    name, text, _, _, _, _ = await parse_document(file)
+    return name, text
 @app.get("/")
 def index():return FileResponse(BASE/"static"/"index.html")
 @app.get("/api/health")
-def health():return {"status":"ok","mode":"hybrid-prototype","persistent_storage":False,"ocr_runtime_available":bool(shutil.which("tesseract")),"llm_configured":llm_configured()}
+def health():return {"status":"ok","mode":"hybrid-prototype","persistent_storage":False,"ocr_runtime_available":runtime_capabilities()["available"],"llm_configured":llm_configured()}
 @app.get("/api/capabilities")
 def capabilities():
-    return {"ocr_runtime_available":bool(shutil.which("tesseract")),"ocr_page_limit":MAX_OCR_PAGES,
+    return {"ocr_runtime_available":runtime_capabilities()["available"],"ocr_page_limit":MAX_OCR_PAGES,"ocr":runtime_capabilities(),
             "full_text_rag_available":rag_coverage()["passage_count"]>0,"indexed_law_count":rag_coverage()["act_count"],
             "llm_configured":llm_configured(),"llm_requires_explicit_consent":True,
             "legal_retrieval":"curated-official-section-headings","persistent_storage":False}
+@app.get("/api/ocr/capabilities")
+def ocr_capabilities():
+    return runtime_capabilities()
+
 @app.get("/api/legal/sources")
 def legal_sources():return source_metadata()
 @app.get("/api/legal/retrieve")
@@ -189,9 +227,10 @@ async def rag_ask(request: RagAskRequest):
 @app.get("/api/sample")
 def sample():return scan((BASE/"samples"/"demo_contract.txt").read_text(),"Fictional Vendor Agreement")
 @app.post("/api/analyze")
-async def analyze(file:UploadFile=File(...)):
-    name,content,pages,ocr_pages=await parse_document(file)
-    return scan(content,Path(name).name,source_pages=pages,ocr_pages=ocr_pages)
+async def analyze(file:UploadFile=File(...), ocr_language: str=Form("auto")):
+    name,content,pages,ocr_pages,ocr_details,source_type=await parse_document(file,ocr_language)
+    return scan(content,Path(name).name,source_pages=pages,ocr_pages=ocr_pages,
+                ocr_details=ocr_details,source_type=source_type)
 @app.post("/api/compare")
 async def compare(original:UploadFile=File(...),revised:UploadFile=File(...)):
     _,a=await parse(original);_,b=await parse(revised)
@@ -208,7 +247,8 @@ async def compare(original:UploadFile=File(...),revised:UploadFile=File(...)):
             "note":"Text comparison and heuristic pattern differences only; not a legal materiality assessment."}
 @app.post("/api/report")
 async def report(file:UploadFile=File(...)):
-    name,raw,pages,ocr_pages=await parse_document(file);result=scan(raw,name,source_pages=pages,ocr_pages=ocr_pages)
+    name,raw,pages,ocr_pages,ocr_details,source_type=await parse_document(file)
+    result=scan(raw,name,source_pages=pages,ocr_pages=ocr_pages,ocr_details=ocr_details,source_type=source_type)
     output=BytesIO();pdf=canvas.Canvas(output,pagesize=A4);w,h=A4;y=h-50
     def write(value,size=10):
         nonlocal y
@@ -221,7 +261,7 @@ async def report(file:UploadFile=File(...)):
     write(name);write("Heuristic indicator: "+str(result["score"])+"/100",13);write(result["disclaimer"])
     for f in result["findings"]:
         y-=10;write("["+f["severity"]+"] "+f["title"],12);write(f["meaning"]);write("Review: "+f["action"])
-        for evidence in f["evidence"][:1]:write("Evidence"+(" (PDF page "+str(evidence["page"])+")" if "page" in evidence else "")+": "+evidence["quote"],9)
+        for evidence in f["evidence"][:1]:write("Evidence"+(" (source page "+str(evidence["page"])+")" if "page" in evidence else "")+": "+evidence["quote"],9)
     pdf.save();output.seek(0)
     return StreamingResponse(output,media_type="application/pdf",headers={"Content-Disposition":"attachment; filename=contractiq-report.pdf","Cache-Control":"no-store"})
 @app.middleware("http")
