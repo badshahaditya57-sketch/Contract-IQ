@@ -54,4 +54,4 @@ function populateWorkspace(data){
  const button=node('button','primary','Download analysis summary');button.onclick=()=>{const url=URL.createObjectURL(new Blob([JSON.stringify(latestReview,null,2)],{type:'application/json'}));const a=node('a');a.href=url;a.download='contractiq-analysis.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)};reports.append(button);
 }
 document.getElementById('compactMode').onchange=e=>document.body.classList.toggle('compact-workspace',e.target.checked);
-document.getElementById('motionMode').onchange=e=>{const v=document.getElementById('heroVideo');if(e.target.checked){v.pause();document.getElementById('videoToggle').textContent='Play background video'}else if(document.getElementById('overview').classList.contains('visible')){document.getElementById('videoToggle').click()}};
+document.getElementById('motionMode').onchange=()=>window.dispatchEvent(new Event('contractiq:motion-setting'));
