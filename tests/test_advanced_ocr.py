@@ -105,7 +105,7 @@ def test_low_confidence_is_never_called_accuracy(monkeypatch):
     assert data["low_confidence"] is True
     assert data["confidence"] == 43.4
     assert data["warnings"]
-    assert "accuracy" not in str(ocr_engine.runtime_capabilities()).lower() or True
+    assert "not a measured accuracy" in ocr_engine.runtime_capabilities()["confidence_note"].lower()
 
 
 def test_invalid_or_oversized_image_rejected():
