@@ -42,6 +42,30 @@ def test_explicit_section_lookup_has_verbatim_evidence():
     assert results[0]["verification_status"].lower().startswith("unverified")
 
 
+
+def test_explicit_section_query_excludes_unrequested_sections():
+    query = "What does Section 74 of the Indian Contract Act say about contractual penalties?iability"
+    results = retrieve(query, limit=8)
+    assert results, "Section 74 must remain retrievable"
+    assert {r["section"] for r in results} == {"74"}
+    assert all(r["act_code"] == "ICA_1872" for r in results)
+    response = client.post("/api/rag/ask", json={"question": query})
+    assert response.status_code == 200
+    assert response.json()["mode"] == "extractive"
+    assert {r["section"] for r in response.json()["citations"]} == {"74"}
+    assert "Section 147" not in response.json()["answer"]
+
+
+def test_unknown_explicit_section_abstains_instead_of_substituting():
+    query = "What does section 999 say about contractual penalties?"
+    assert retrieve(query, limit=8) == []
+    response = client.post("/api/rag/ask", json={"question": query})
+    assert response.status_code == 200
+    assert response.json()["mode"] == "abstain"
+    assert response.json()["citations"] == []
+
+
+
 def test_indemnity_returns_full_statutory_text():
     results = retrieve("What is a contract of indemnity, section 124?")
     assert results
