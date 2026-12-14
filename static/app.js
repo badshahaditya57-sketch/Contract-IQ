@@ -48,7 +48,7 @@ function populateWorkspace(data){
  latestReview=data;
  const risk=document.getElementById('riskContent'),finance=document.getElementById('financeContent'),reports=document.getElementById('reportContent');
  risk.replaceChildren(node('p','subtitle',data.filename+' · '+data.findings.length+' matched patterns'));
- for(const f of data.findings){const d=node('details','finding');const summary=node('summary','',f.severity+' · '+f.title);d.append(summary,node('p','',f.meaning));for(const e of f.evidence)d.append(node('div','evidence','Segment '+e.segment+' — '+e.quote));d.append(node('p','recommendation',f.action));risk.append(d)}
+ for(const f of data.findings){const d=node('details','finding');const summary=node('summary','',f.severity+' · '+f.title);d.append(summary,node('p','',f.meaning));for(const e of f.evidence)d.append(node('div','evidence',(e.page?'PDF page '+e.page+' · ':'')+'Segment '+e.segment+' — '+e.quote));d.append(node('p','recommendation',f.action));risk.append(d)}
  finance.replaceChildren();for(const [label,key] of [['Amounts','amounts'],['Percentages','percentages'],['Time periods','periods']]){const card=node('div','stat');card.append(node('span','',label),node('strong','financial-value',data.financials[key].join(', ')||'Not detected'));finance.append(card)}
  reports.replaceChildren(node('h3','',data.filename),node('p','subtitle',data.disclaimer));
  const button=node('button','primary','Download analysis summary');button.onclick=()=>{const url=URL.createObjectURL(new Blob([JSON.stringify(latestReview,null,2)],{type:'application/json'}));const a=node('a');a.href=url;a.download='contractiq-analysis.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)};reports.append(button);
