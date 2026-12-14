@@ -76,6 +76,18 @@ def test_scanned_pdf_with_native_header_is_still_ocred():
     assert any(f["title"] == "Uncapped liability" for f in result["findings"])
 
 
+@pytest.mark.skipif(not shutil.which("tesseract"), reason="Tesseract not installed")
+def test_rotated_scanned_photo_orientation():
+    response = client.post("/api/analyze", files={
+        "file": ("rotated-fake.png", _fake_contract_image(rotate=90), "image/png")
+    }, data={"ocr_language": "eng"})
+    assert response.status_code == 200, response.text
+    result = response.json()
+    assert result["ocr_pages"] == [1]
+    assert result["ocr_details"][0]["word_count"] >= 8
+    assert any(f["title"] == "Uncapped liability" for f in result["findings"])
+
+
 def test_ocr_runtime_and_language_fail_closed(monkeypatch):
     monkeypatch.setattr(ocr_engine, "available_languages", lambda: ("eng",))
     assert ocr_engine.choose_languages("auto") == "eng"
