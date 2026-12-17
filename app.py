@@ -17,6 +17,7 @@ import fitz
 from reportlab.pdfgen import canvas
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.utils import simpleSplit
+from clause_checks import PATTERNS, matches as clause_matches
 from legal_context import retrieve_sections, source_metadata
 from ai_assist import ExplainRequest, explain_clause, llm_configured, answer_from_rag
 from statutory_rag import retrieve as rag_retrieve, coverage as rag_coverage, extractive_answer
@@ -27,16 +28,16 @@ BASE=Path(__file__).parent
 app=FastAPI(title="ContractIQ - Team Tejas",version="1.0.0")
 app.mount("/static",StaticFiles(directory=BASE/"static"),name="static")
 RULES=[
-("Uncapped liability","High","Legal",r"unlimited (?:liability|indemnity)|uncapped (?:liability|indemnity)|without limitation of liability|liability shall be unlimited","Liability may have no agreed ceiling.","Consider a proportionate liability cap."),
+("Uncapped liability","High","Legal",PATTERNS["Uncapped liability"],"A cap may be absent or some claims may fall outside it.","Which claims does the limit cover? Check any exceptions."),
 ("Broad indemnity","High","Legal",r"indemnif\w*.{0,95}(?:any and all|all claims|all losses)|hold harmless.{0,90}(?:all|any) claims","You may assume certain other-party losses.","Check scope, exclusions and claim procedures."),
-("IP assignment","High","Legal",r"assigns? all intellectual property|transfers? all (?:rights|intellectual property)|ownership.{0,35}transfers","Ownership of work or intellectual property may transfer.","Clarify pre-existing IP and when rights transfer."),
+("IP assignment","High","Legal",PATTERNS["IP assignment"],"Ownership of work or intellectual property may transfer.","Clarify pre-existing IP and when rights transfer."),
 ("Automatic renewal","Medium","Operational",r"automat(?:ic|ically) renew|renewed automatically|auto.renew","A renewal may occur unless you cancel.","Calendar the renewal notice deadline."),
 ("Payment delay","Medium","Financial",r"net[ -]?(?:45|60|90|120)\b|payment.{0,45}(?:45|60|90|120) days|within (?:45|60|90|120) days","Payment terms could affect cash flow.","Consider milestone payments or shorter terms."),
 ("Late fee","Medium","Financial",r"(?:late payment|late fee|penalty).{0,70}\d+(?:\.\d+)?\s*%|\d+(?:\.\d+)?% per week","Late payments may incur charges.","Review caps, grace periods and fee calculations."),
 ("Early termination","Medium","Operational",r"terminat\w*.{0,35}(?:without cause|at any time|for convenience)","A counterparty may terminate early.","Review notice and accrued-payment protections."),
 ("Exclusivity","Medium","Operational",r"\bexclusive(?:ly)?\b|\bnon.compete\b","A restriction may limit other commercial relationships.","Review duration, scope and exceptions."),
 ("Confidentiality","Low","Operational",r"confidential information|mutual confidentiality|non.disclosure","Confidentiality obligations appear.","Check exceptions and durations."),
-("Governing law","Low","Legal",r"governed by the laws|jurisdiction of the courts","The agreement identifies a legal forum.","Confirm suitability with counsel.")]
+("Governing law","Low","Legal",PATTERNS["Governing law"],"The agreement may specify which law applies.","Confirm suitability with counsel.")]
 CONTRACT_TYPES = [
     ("Non-disclosure agreement", r"\b(?:non.disclosure agreement|NDA|confidentiality agreement)\b"),
     ("Services agreement", r"\b(?:services agreement|statement of work|scope of services)\b"),
@@ -69,9 +70,20 @@ def scan(text,name="Agreement", source_pages=None, ocr_pages=None, ocr_details=N
     else:
         lines=segments(text)
         page_map={}
+    pages=[]
+    for i,line in enumerate(lines,1):
+        page=page_map.get(i)
+        if not pages or pages[-1][0]!=page:
+            pages.append((page,i,[]))
+        pages[-1][2].append(line)
     found=[]
     for title,severity,category,pattern,meaning,action in RULES:
-        matches=[{"segment":i,"quote":line[:550], **({"page":page_map[i]} if i in page_map else {})} for i,line in enumerate(lines,1) if re.search(pattern,line,re.I)]
+        if title in PATTERNS:
+            matches=clause_matches(pattern,pages)
+        else:
+            matches=[{"segment":i,"quote":line[:550], **({"page":page_map[i]} if i in page_map else {})} for i,line in enumerate(lines,1) if re.search(pattern,line,re.I)]
+        if title == "Payment delay" and any("approval" in m["quote"].lower() for m in matches):
+            action="When must the client approve the invoice? Check for a deadline."
         if matches:found.append(dict(title=title,severity=severity,category=category,meaning=meaning,action=action,evidence=matches[:3],occurrences=len(matches)))
     found.sort(key=lambda x:{"High":0,"Medium":1,"Low":2}[x["severity"]])
     counts=Counter(f["severity"] for f in found)

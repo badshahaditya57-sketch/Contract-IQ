@@ -54,7 +54,7 @@ const drop=$('#drop');
 ['dragenter','dragover'].forEach(t=>drop.addEventListener(t,e=>{e.preventDefault();drop.classList.add('drag')}));
 ['dragleave','drop'].forEach(t=>drop.addEventListener(t,e=>{e.preventDefault();drop.classList.remove('drag')}));
 drop.addEventListener('drop',e=>{if(e.dataTransfer.files.length){const transfer=new DataTransfer();transfer.items.add(e.dataTransfer.files[0]);file.files=transfer.files;$('#fileName').textContent=file.files[0].name}});
-function busy(v){$('#runSample').disabled=v;$('#runAnalyze').disabled=v;$('#loading').hidden=!v;if(v)$('#error').hidden=true}
+function busy(v){$('#runInvoice').disabled=v;$('#runSample').disabled=v;$('#runAnalyze').disabled=v;$('#loading').hidden=!v;if(v)$('#error').hidden=true}
 async function unpack(response){let result=await response.json();if(!response.ok)throw Error(typeof result.detail==='string'?result.detail:'Request failed');return result}
 function error(e,id='#error'){const x=$(id);x.textContent=e.message||String(e);x.hidden=false}
 async function demo(){busy(true);try{const data=await unpack(await fetch('/api/sample'));file.value='';$('#fileName').textContent='';render(data)}catch(e){error(e)}finally{busy(false)}}
@@ -98,3 +98,40 @@ function populateWorkspace(data){
 }
 document.getElementById('compactMode').onchange=e=>document.body.classList.toggle('compact-workspace',e.target.checked);
 document.getElementById('motionMode').onchange=()=>window.dispatchEvent(new Event('contractiq:motion-setting'));
+
+// This route runs the public, two-page example through the same upload handler
+// as any other PDF. Never read or submit a visitor's file in the demo.
+async function invoiceDemo() {
+  if ($('#runInvoice').disabled) return;
+  nav('analyze');
+  busy(true);
+  file.value = '';
+  $('#fileName').textContent = '';
+  const path = '/static/Design_services_demo.pdf';
+  try {
+    const response = await fetch(path);
+    if (!response.ok) throw Error('The invoice example is unavailable. Please retry.');
+    const body = new FormData();
+    body.append('file', await response.blob(), 'Fictional design agreement.pdf');
+    const data = await unpack(await fetch('/api/analyze', {method: 'POST', body}));
+    data.invoiceDemo = true;
+    render(data);
+    const payment = $$('#findings .finding').find(el => el.querySelector('h4').textContent === 'Payment delay');
+    if (payment) {
+      const link = node('a', '', 'Open page 2 of the fictional agreement');
+      link.href = path + '#page=2';
+      link.target = '_blank';
+      link.rel = 'noopener';
+      payment.append(link);
+      payment.scrollIntoView({behavior: 'instant', block: 'center'});
+    }
+  } catch (e) {
+    error(e);
+  } finally {
+    busy(false);
+  }
+}
+$('#runInvoice').onclick = invoiceDemo;
+window.addEventListener('DOMContentLoaded', () => {
+  if (new URLSearchParams(location.search).get('demo') === 'invoice') invoiceDemo();
+});

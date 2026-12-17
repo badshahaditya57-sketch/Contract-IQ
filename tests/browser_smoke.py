@@ -107,4 +107,12 @@ with sync_playwright() as p:
     page.locator("#mobileNavToggle").click()
     page.locator("#mobileNavBackdrop").click(position={"x": 10, "y": 200})
     assert page.locator("#mobileNavToggle").get_attribute("aria-expanded") == "false"
+    # The pitch link must land on the payment evidence even on a phone.
+    page.goto("http://127.0.0.1:8000/?demo=invoice")
+    payment = page.locator("#findings article").filter(has_text="Payment delay")
+    expect(payment).to_be_in_viewport()
+    expect(payment).to_contain_text("PDF page 2")
+    expect(payment).to_contain_text("INR 50,000 is due within 90 days of invoice approval.")
+    expect(payment.locator("a")).to_have_attribute("href", "/static/Design_services_demo.pdf#page=2")
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
     browser.close()

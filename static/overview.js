@@ -117,7 +117,7 @@
 
   window.addEventListener("contractiq:analysis", event => {
     activeReview = event.detail;
-    display(event.detail, event.detail.filename === "Fictional Vendor Agreement" ? "fictional" : "session");
+    display(event.detail, (event.detail.invoiceDemo || event.detail.filename === "Fictional Vendor Agreement") ? "fictional" : "session");
   });
 
   byId("ovOpenSample").onclick = () => openSection("risk");

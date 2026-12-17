@@ -126,6 +126,8 @@ Try `GET /api/rag/coverage`, `GET /api/rag/search?q=section%2074%20penalties`, o
 
 ### Screening methodology
 
+[Try the fictional ₹50,000 agreement](https://contractiq-demo.onrender.com/?demo=invoice) or [review the benchmark and its limitations](benchmarks/README.md). The app checks for payment language and prompts the reader to check the approval deadline. The reader verifies it in the original agreement. Use fictional or redacted examples on the public demo.
+
 The current engine checks ten configured pattern categories, including uncapped liability, broad indemnity, IP assignment, automatic renewal, delayed payment, late fees, early termination, exclusivity, confidentiality and governing law.
 
 Each matched category returns a severity label, evidence snippets, a short explanation and a suggested review point. The exposure indicator is computed as:
