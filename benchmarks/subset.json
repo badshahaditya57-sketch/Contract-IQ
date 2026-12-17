@@ -1,0 +1,32 @@
+{
+  "source_contracts": 272,
+  "excerpts": {
+    "n": 3294,
+    "counts": {
+      "Governing law": {
+        "tp": 207,
+        "fp": 0,
+        "fn": 26,
+        "tn": 3061,
+        "precision": 1.0,
+        "recall": 0.8884
+      },
+      "IP assignment": {
+        "tp": 51,
+        "fp": 11,
+        "fn": 26,
+        "tn": 3206,
+        "precision": 0.8226,
+        "recall": 0.6623
+      },
+      "Uncapped liability": {
+        "tp": 53,
+        "fp": 15,
+        "fn": 16,
+        "tn": 3210,
+        "precision": 0.7794,
+        "recall": 0.7681
+      }
+    }
+  }
+}

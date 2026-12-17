@@ -1,0 +1,31 @@
+{
+  "files": 5,
+  "rules_per_file": 10,
+  "verified_examples": [
+    {
+      "document": "Design",
+      "rule": "IP assignment",
+      "page": 2
+    },
+    {
+      "document": "Software",
+      "rule": "Uncapped liability",
+      "page": 2
+    },
+    {
+      "document": "Advisory",
+      "rule": "Automatic renewal",
+      "page": 2
+    },
+    {
+      "document": "Content",
+      "rule": "Confidentiality",
+      "page": 2
+    },
+    {
+      "document": "Services",
+      "rule": "Early termination",
+      "page": 2
+    }
+  ]
+}

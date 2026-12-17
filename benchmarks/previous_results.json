@@ -1,0 +1,61 @@
+{
+  "document_regression": {
+    "n": 79,
+    "counts": {
+      "Governing law": {
+        "tp": 62,
+        "fp": 0,
+        "fn": 1,
+        "tn": 16,
+        "precision": 1.0,
+        "recall": 0.9841
+      },
+      "IP assignment": {
+        "tp": 17,
+        "fp": 5,
+        "fn": 1,
+        "tn": 56,
+        "precision": 0.7727,
+        "recall": 0.9444
+      },
+      "Uncapped liability": {
+        "tp": 8,
+        "fp": 3,
+        "fn": 0,
+        "tn": 68,
+        "precision": 0.7273,
+        "recall": 1.0
+      }
+    }
+  },
+  "held_out_source_contracts": 408,
+  "excerpt_test": {
+    "n": 4869,
+    "counts": {
+      "Governing law": {
+        "tp": 323,
+        "fp": 0,
+        "fn": 31,
+        "tn": 4515,
+        "precision": 1.0,
+        "recall": 0.9124
+      },
+      "IP assignment": {
+        "tp": 46,
+        "fp": 15,
+        "fn": 55,
+        "tn": 4753,
+        "precision": 0.7541,
+        "recall": 0.4554
+      },
+      "Uncapped liability": {
+        "tp": 47,
+        "fp": 11,
+        "fn": 51,
+        "tn": 4760,
+        "precision": 0.8103,
+        "recall": 0.4796
+      }
+    }
+  }
+}
